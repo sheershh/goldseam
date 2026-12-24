@@ -17,7 +17,8 @@ const shoot = async (id) => {
   const page = await context.newPage();
   await page.goto(`http://localhost:3300/still/${id}`);
   await page.addStyleTag({ content: "nextjs-portal { display: none }" });
-  await page.waitForTimeout(5500); // long enough for the gold to finish running
+  await page.waitForSelector("canvas");
+  await page.waitForTimeout(1500);
   const png = await page.screenshot({ omitBackground: true });
   await sharp(png).webp({ quality: 86 }).toFile(path.join(out, `${id}.webp`));
   await page.close();

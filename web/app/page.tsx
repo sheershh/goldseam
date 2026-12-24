@@ -4,20 +4,21 @@ import IssueForm from "@/components/IssueForm";
 import Shelf from "@/components/Shelf";
 import Story from "@/components/Story";
 import { loadIndex, loadRun } from "@/lib/data";
-import { clock, poseAt, seedOf } from "@/lib/run";
+import { clock, poseAt, seedOf, winningSpan } from "@/lib/run";
 
 export default async function Home() {
   const index = await loadIndex();
   if (!index.featured) return <p className="wrap">No runs have been recorded yet.</p>;
   const run = await loadRun(index.featured);
-  const find = (f: (e: (typeof run.events)[number]) => boolean) => run.events.findIndex(f);
-  const read = run.events.findLastIndex((e, i) => e.kind === "tool" && e.tool === "read_file" && i < find((x) => x.kind === "gate"));
-  const proof = find((e) => e.kind === "gate" && e.gate === "reproduction" && Boolean(e.ok));
-  const edit = run.events.findLastIndex((e) => e.kind === "edit");
+  const [from, to] = winningSpan(run);
+  const during = (i: number) => i >= from && i <= to;
+  const read = run.events.findIndex((e, i) => during(i) && e.kind === "tool" && e.tool === "read_file");
+  const proof = run.events.findIndex((e, i) => during(i) && e.kind === "gate" && e.gate === "reproduction" && Boolean(e.ok));
+  const edit = run.events.findLastIndex((e, i) => during(i) && e.kind === "edit");
   const files = run.events.find((e) => e.kind === "files")?.files ?? [];
-  const reads = run.events.filter((e) => e.kind === "tool" && ["read_file", "search"].includes(e.tool ?? "")).length;
+  const reads = run.events.filter((e, i) => during(i) && e.kind === "tool" && ["read_file", "search"].includes(e.tool ?? "")).length;
   const poses = [
-    { spread: 0.85, x: 0.24 },
+    { spread: 0.85, x: 0.265, size: 0.95 },
     { ...poseAt(run, read), x: 0.24 },
     { ...poseAt(run, proof), x: 0.23 },
     { ...poseAt(run, edit), x: 0.22 },
@@ -53,8 +54,8 @@ export default async function Home() {
 
       <section className="beat" data-scene>
         <h2>Gold runs only if the repair holds</h2>
-        <p>The new test has to pass, and so does every one of the {run.baseline.toLocaleString("en")} tests that passed before. Then the maintainers&apos; own tests, which the agent never sees, are run as a final exam.</p>
-        <p>This run took {run.steps} steps and {clock(run.seconds)}. <Link href={`/runs/${run.id}`}>Watch all of it</Link></p>
+        <p>The new test has to pass, and so does every one of the {run.baseline.toLocaleString("en")} tests that passed before. Then the agent starts over from nothing, and the repair must also pass the test that a separate attempt wrote.</p>
+        <p>This run took {run.attempts} attempts and {clock(run.seconds)}. <Link href={`/runs/${run.id}`}>Watch all of it</Link></p>
       </section>
 
       <section className="shelf" id="runs" data-scene>
@@ -63,7 +64,7 @@ export default async function Home() {
           <p>
             Every one is a real issue from a public Python project, picked before the agent had seen any of them. The model is {index.model}, which is open and ran
             on a free machine without a graphics card. It proved {index.proven} of the {index.ran} bugs. It claimed {index.claimed} repairs, and {index.solved} of
-            those also passed the maintainers&apos; hidden tests. The ones it could not mend are still in pieces.
+            those also passed the maintainers&apos; hidden tests. The ones it could not mend are still broken.
           </p>
         </div>
         <Shelf runs={index.runs} />
@@ -73,6 +74,7 @@ export default async function Home() {
         <h2>What it cannot do</h2>
         <div className="limits-body">
           <p><strong>A passing check is strong evidence, not certainty.</strong> A test can capture only part of an issue. That is why each run is also marked against tests the agent never saw, and why the misses are on the shelf.</p>
+          <p><strong>One case shaped the design.</strong> The cross-checking between attempts was added after watching an early run of python-dotenv #699. That case is still counted, but it is not a blind one.</p>
           <p><strong>Python only, and small bugs.</strong> The benchmark is made of fixes that touched one source file. Large features and design changes are out of reach.</p>
           <p><strong>It never writes to GitHub.</strong> It gives you a patch and the test that proves it. Opening a pull request is left to a person.</p>
           <p><strong>Issue text is not trusted.</strong> Repository code runs in a throwaway sandbox with no secrets, and its network is cut before anything in the repository&apos;s tests is run.</p>

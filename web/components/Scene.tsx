@@ -9,6 +9,7 @@ import { BALLS, blobFragment, blobVertex, DROPS, NOISE, poolShader } from "./sha
 
 const FLOOR = -1.02;
 const damp = THREE.MathUtils.damp;
+const calm = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Shared between parts of the scene: where the bowl is, and the rings on the pool. */
 type Shared = { group: THREE.Group; shardAt: THREE.Vector3[]; drops: THREE.Vector4[]; next: number; flow: number };
 
@@ -92,7 +93,7 @@ function Bowl({ shared }: { shared: Shared }) {
       return {
         glaze: geometry(s.glaze), clay: geometry(s.clay),
         material, glow, center, out: new THREE.Vector3(...s.out), near: center.distanceTo(impact),
-        spin: new THREE.Vector3(Math.sin(i * 12.9), Math.sin(i * 78.2), Math.sin(i * 37.7)), apart: 1,
+        spin: new THREE.Vector3(Math.sin(i * 12.9), Math.sin(i * 78.2), Math.sin(i * 37.7)), apart: 0, speed: 0, shy: 0,
       };
     });
     const seam = geometry(bowl.seam);
@@ -125,27 +126,45 @@ function Bowl({ shared }: { shared: Shared }) {
   }, [parts, shared]);
 
   const refs = useRef<(THREE.Group | null)[]>([]);
+  const born = useRef(-1);
+  const placed = useRef(false);
+  useEffect(() => { born.current = -1; }, [parts]);
+  const ray = useMemo(() => ({ cast: new THREE.Raycaster(), inv: new THREE.Matrix4(), at: new THREE.Vector3() }), []);
   const seamRef = useRef<THREE.Mesh>(null);
-  useFrame(({ clock, size, viewport }, raw) => {
+  useFrame(({ clock, size, viewport, pointer, camera }, raw) => {
     const dt = Math.min(raw, 0.05), t = clock.elapsedTime, pose = getPose(), g = shared.group;
     const narrow = size.width < 820;
-    g.position.x = damp(g.position.x, viewport.width * (narrow ? 0 : pose.x), 3, dt);
-    g.position.y = damp(g.position.y, viewport.height * (narrow ? pose.y + 0.2 : pose.y), 3, dt);
+    // The first frame is placed, not eased, so the bowl never slides across the headline.
+    const ease = placed.current && !pose.still ? 1 - Math.exp(-3 * dt) : 1;
+    placed.current = true;
+    g.position.x = THREE.MathUtils.lerp(g.position.x, viewport.width * (narrow ? 0 : pose.x), ease);
+    g.position.y = THREE.MathUtils.lerp(g.position.y, viewport.height * (narrow ? pose.y + 0.2 : pose.y), ease);
     // A bowl that is apart takes more room, so it is drawn smaller and never covers the words beside it.
-    const fit = pose.still ? 1 : narrow ? 0.66 : THREE.MathUtils.clamp(viewport.width / 5.6, 0.62, 1.12);
-    g.scale.setScalar(damp(g.scale.x, pose.size * fit * (1 - 0.2 * pose.spread), 3, dt));
+    const fit = pose.still ? 1 : narrow ? 0.6 : THREE.MathUtils.clamp((viewport.width / 5.6) ** 1.5, 0.6, 1.12);
+    g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, pose.size * fit * (1 - 0.2 * pose.spread), ease));
     if (pose.still) g.rotation.y = 0.5;
-    else g.rotation.y += dt * (pose.flow > 0.5 ? 0.22 : 0.09);
+    else if (!calm) g.rotation.y += dt * (pose.flow > 0.5 ? 0.22 : 0.09);
+    if (born.current < 0) born.current = t;
+    // The bowl is whole for a moment, then breaks, starting where it was struck.
+    const age = pose.still || calm ? 99 : t - born.current;
+    ray.cast.setFromCamera(pointer, camera);
+    ray.cast.ray.applyMatrix4(ray.inv.copy(g.matrixWorld).invert());
     let worst = 0;
     parts.shards.forEach((s, i) => {
       const node = refs.current[i];
       if (!node) return;
       // Shards far from the blow settle first; the small ones round the impact go in last.
-      s.apart = damp(s.apart, pose.spread, 2.2 + s.near * 0.9, dt);
+      const goal = age < 0.7 + s.near * 0.16 ? 0 : pose.spread, opening = goal > s.apart;
+      const stiff = opening ? 34 : 9 + s.near * 5;
+      s.speed += ((goal - s.apart) * stiff - s.speed * 2 * Math.sqrt(stiff) * (opening ? 0.5 : 1)) * dt;
+      s.apart = pose.still ? pose.spread : Math.max(0, s.apart + s.speed * dt);
+      if (goal === 0 && s.apart < 0.004) s.apart = 0;
+      const gap = ray.cast.ray.distanceSqToPoint(ray.at.copy(s.center).addScaledVector(s.out, s.apart * 0.5));
+      s.shy = damp(s.shy, calm || narrow ? 0 : Math.exp(-gap * 7) * 0.3 * Math.min(s.apart * 1.4, 1), 6, dt);
       worst = Math.max(worst, s.apart);
       const on = pose.target === i, bug = pose.bug === i;
-      const float = s.apart * 0.045 * Math.sin(t * 0.8 + i * 1.7);
-      node.position.copy(s.center).addScaledVector(s.out, s.apart * (0.5 + 0.28 * Math.sin(i * 5.3)) + float + (on ? 0.12 * s.apart : 0));
+      const float = s.apart * 0.045 * (calm ? 0 : Math.sin(t * 0.8 + i * 1.7));
+      node.position.copy(s.center).addScaledVector(s.out, s.apart * (0.5 + 0.28 * Math.sin(i * 5.3)) + float + s.shy + (on ? 0.12 * s.apart : 0));
       node.rotation.set(s.spin.x * s.apart * 0.55, s.spin.y * s.apart * 0.55, s.spin.z * s.apart * 0.55 + float);
       s.glow.value = damp(s.glow.value, on ? 1.1 : bug && pose.flow === 0 ? 0.7 : pose.read.includes(i) && pose.flow === 0 ? 0.16 : 0, 5, dt);
       shared.shardAt[i]?.copy(node.position);
@@ -153,6 +172,7 @@ function Bowl({ shared }: { shared: Shared }) {
     // Gold may not run until the pieces have actually met.
     const goal = worst < 0.03 ? pose.flow : Math.min(pose.flow, parts.flow.value);
     parts.flow.value = goal < parts.flow.value ? damp(parts.flow.value, goal, 9, dt) : Math.min(goal, parts.flow.value + dt * 0.34);
+    if (pose.still) parts.flow.value = pose.flow;
     shared.flow = parts.flow.value;
     if (seamRef.current) seamRef.current.visible = parts.flow.value > 0.001 && worst < 0.2;
   });
@@ -177,7 +197,7 @@ function Blob({ shared }: { shared: Shared }) {
   const ref = useRef<THREE.Mesh>(null);
   const state = useMemo(() => ({
     pos: Array.from({ length: BALLS }, () => new THREE.Vector3(0, 0.6, 0)),
-    goal: new THREE.Vector3(), mid: new THREE.Vector3(), pulse: 0, fall: -1, vel: 0, size: 1, loose: 1.7,
+    goal: new THREE.Vector3(), mid: new THREE.Vector3(), pulse: 0, fall: -1, vel: 0, size: 1, loose: 1.7, met: false,
     uniforms: {
       uBalls: { value: Array.from({ length: BALLS }, () => new THREE.Vector4()) },
       uTime: { value: 0 }, uBound: { value: new THREE.Vector4() }, uViewProj: { value: new THREE.Matrix4() },
@@ -200,6 +220,7 @@ function Blob({ shared }: { shared: Shared }) {
     s.size = damp(s.size, pose.blob ? 1 - THREE.MathUtils.smoothstep(shared.flow, 0.02, 0.7) : 0, 4, dt);
     const scale = g.scale.x * s.size;
 
+    if (!s.met) { s.met = true; s.pos.forEach((p) => p.copy(s.goal)); }
     s.pos[0].lerp(s.goal, 1 - Math.exp(-3.4 * dt));
     for (let i = 1; i < BALLS - 1; i++) {
       // Each ball chases the one ahead, which is what stretches the liquid when it moves.
@@ -223,7 +244,7 @@ function Blob({ shared }: { shared: Shared }) {
     const reach = Math.max(...s.pos.map((p, i) => p.distanceTo(s.mid) + radii[i])) + 0.12;
     s.uniforms.uBound.value.set(s.mid.x, s.mid.y, s.mid.z, reach);
     s.uniforms.uTime.value = t;
-    if (ref.current) { ref.current.position.copy(s.mid); ref.current.scale.setScalar(reach * 2.05); ref.current.visible = scale > 0.03; }
+    if (ref.current) { ref.current.position.copy(s.mid); ref.current.scale.setScalar(reach * 2.05); ref.current.visible = scale > 0.03 && !pose.still; }
   });
   return (
     <mesh ref={ref} material={material} frustumCulled={false}
@@ -288,9 +309,10 @@ function World() {
   );
 }
 
-export default function Scene({ still = false }: { still?: boolean }) {
+export default function Scene({ paused = false }: { paused?: boolean }) {
   return (
-    <Canvas dpr={[1, 1.75]} camera={{ fov: 30, position: [0, 1.25, 6.4] }} gl={{ alpha: true, antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: still }}
+    <Canvas dpr={[1, 1.75]} camera={{ fov: 30, position: [0, 1.25, 6.4] }} gl={{ alpha: true, antialias: true, powerPreference: "high-performance", stencil: false }}
+      frameloop={paused ? "never" : "always"}
       onCreated={({ gl }) => { gl.toneMappingExposure = 1.05; }} eventSource={typeof document === "undefined" ? undefined : document.body} eventPrefix="client">
       <World />
     </Canvas>

@@ -7,5 +7,5 @@ import { poseAt, seedOf } from "@/lib/run";
 export default async function StillPage({ params }: { params: Promise<{ id: string }> }) {
   if (process.env.NODE_ENV === "production") notFound();
   const run = await loadRun((await params).id).catch(() => notFound());
-  return <Still pose={{ ...poseAt(run, run.events.length - 1), read: [], target: null, seed: seedOf(run.id), x: 0, y: 0.03, size: 1.12, blob: false, still: true }} />;
+  return <Still pose={{ ...poseAt(run, run.events.length - 1), read: [], target: null, seed: seedOf(run.id), x: 0, y: -0.02, size: 1.22, blob: false, still: true }} />;
 }

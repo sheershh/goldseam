@@ -1,20 +1,22 @@
 import { hash } from "./fracture";
 import type { Pose } from "./stage";
 
-export type Verdict = "verified" | "reproduced" | "unproven" | "error";
+export type Verdict = "verified" | "unconfirmed" | "reproduced" | "unproven" | "error";
 export type RunEvent = { t: number; kind: string } & Partial<{
   stage: string; step: number; tool: string; args: Record<string, string>; thought: string; ok: boolean; text: string;
   gate: "reproduction" | "repair"; reason: string; detail: string; code: string; path: string; diff: string;
   passed: number; failed: number; files: { path: string; lines: number }[]; verdict: Verdict; summary: string;
+  /** Which attempt this belongs to, and in a cross-check whose repair met whose test. */
+  n: number; patch: number; test: number; winner: number;
 }>;
 export type Judge = { solved: boolean; passed: number; needed: number; broke: number } | null;
 export type Summary = {
   id: string; repo: string; number: number; title: string; url: string; verdict: Verdict; judge: Judge;
-  steps: number; seconds: number; merged: string | null; model: string;
+  steps: number; seconds: number; attempts: number; merged: string | null; model: string;
 };
 export type Run = Summary & {
   body: string; reason: string; patch: string; test: string; summary: string; baseline: number; tokens: number;
-  maintainerDiff: string | null; fixPr: number | null; events: RunEvent[];
+  winner: number; maintainerDiff: string | null; fixPr: number | null; events: RunEvent[];
 };
 
 export const seedOf = (id: string) => hash(id);
@@ -23,6 +25,7 @@ export const seedOf = (id: string) => hash(id);
 export function conclusion(r: Pick<Summary, "verdict" | "judge">) {
   if (r.verdict === "verified" && r.judge?.solved !== false) return { mended: true, label: "Mended" };
   if (r.verdict === "verified") return { mended: false, label: "Passed its own checks, failed the maintainers' tests" };
+  if (r.verdict === "unconfirmed") return { mended: false, label: "Repair found, but not confirmed" };
   if (r.verdict === "reproduced") return { mended: false, label: "Bug proven, not fixed" };
   if (r.verdict === "unproven") return { mended: false, label: "Bug not reproduced" };
   return { mended: false, label: "Stopped by an error" };
@@ -41,7 +44,9 @@ export function poseAt(run: Pick<Run, "events" | "verdict" | "judge">, upTo: num
   const pose = { spread: 0.8, flow: 0, read: [] as number[], target: null as number | null, bug: null as number | null, pulse: 0 };
   for (const e of run.events.slice(0, upTo + 1)) {
     if (e.kind === "files") files = e.files ?? [];
-    if (e.kind === "stage" && e.stage === "reproduce") pose.spread = 1;
+    // Every attempt starts again from the broken bowl and knows nothing of the last one.
+    if (e.kind === "attempt") Object.assign(pose, { spread: 1, read: [], target: null, bug: null });
+    if (e.kind === "cross") Object.assign(pose, { spread: 0.14, target: null, bug: null, pulse: pose.pulse + 1 });
     if (e.kind === "tool") {
       pose.pulse++;
       const path = e.args?.path;
@@ -59,10 +64,18 @@ export function poseAt(run: Pick<Run, "events" | "verdict" | "judge">, upTo: num
     if (e.kind === "verdict") {
       const mended = conclusion(run).mended;
       pose.target = null;
+      if (e.verdict === "unconfirmed") pose.spread = 0.14;
       if (e.verdict === "verified") { pose.spread = 0; pose.flow = mended ? 1 : 0.4; }
     }
   }
   return pose;
+}
+
+/** The part of a recording that belongs to the attempt that decided the outcome. */
+export function winningSpan({ events, winner }: Pick<Run, "events" | "winner">): [number, number] {
+  const from = Math.max(0, events.findIndex((e) => e.kind === "attempt" && e.n === winner));
+  const to = events.findIndex((e, i) => i > from && e.kind === "attempt_end");
+  return [from, to < 0 ? events.length - 1 : to];
 }
 
 export const clock = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);

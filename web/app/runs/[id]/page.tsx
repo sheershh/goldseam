@@ -35,6 +35,7 @@ export default async function RunPage(p: Props) {
             </p>
           )}
           <dl>
+            <div><dt>Attempts</dt><dd>{run.attempts}</dd></div>
             <div><dt>Steps</dt><dd>{run.steps}</dd></div>
             <div><dt>Time</dt><dd>{clock(run.seconds)}</dd></div>
             <div><dt>Tests guarding the repair</dt><dd>{run.baseline.toLocaleString("en")}</dd></div>

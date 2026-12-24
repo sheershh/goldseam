@@ -5,7 +5,7 @@ import { clock, conclusion, poseAt, seedOf, type Run, type RunEvent } from "@/li
 import { setPose } from "@/lib/stage";
 import { Code, Diff } from "./Code";
 
-const SHOWN = new Set(["issue", "files", "sealed", "baseline", "tool", "gate", "edit", "verdict"]);
+const SHOWN = new Set(["issue", "files", "sealed", "baseline", "tool", "gate", "edit", "attempt", "cross", "verdict"]);
 
 function headline(e: RunEvent, run: Pick<Run, "verdict" | "judge">): string {
   const a = e.args ?? {};
@@ -16,6 +16,8 @@ function headline(e: RunEvent, run: Pick<Run, "verdict" | "judge">): string {
     case "baseline": return `Runs the project's tests: ${e.passed} pass${e.failed ? `, ${e.failed} already fail` : ""}`;
     case "gate": return e.gate === "reproduction" ? (e.ok ? "Bug proven" : "Test rejected") : e.ok ? "Repair proven" : "Repair rejected";
     case "edit": return `Edits ${e.path}`;
+    case "attempt": return `Attempt ${e.n} starts`;
+    case "cross": return `Repair ${e.patch} ${e.ok ? "passes" : "fails"} the test from attempt ${e.test}`;
     case "verdict": return conclusion({ ...run, verdict: e.verdict! }).label;
     case "tool":
       if (e.tool === "search") return `Searches for ${short(a.query)}`;
@@ -36,6 +38,8 @@ function Detail({ e, result, body }: { e: RunEvent; result?: RunEvent; body: str
   if (e.kind === "files") return <Code text={(e.files ?? []).map((f) => `${String(f.lines).padStart(5)}  ${f.path}`).join("\n")} max={24} />;
   if (e.kind === "sealed") return <p>Dependencies are installed, so the repository&apos;s code can now run without being able to reach anything.</p>;
   if (e.kind === "baseline") return <p>These are the tests a repair is not allowed to break.</p>;
+  if (e.kind === "attempt") return <p>{e.n === 1 ? "It starts from the issue and an untouched copy of the code." : "It starts over on an untouched copy, and is told nothing about the attempts before it."}</p>;
+  if (e.kind === "cross") return <p>{e.ok ? "Two attempts that never saw each other agree on what fixed means here." : "The two attempts disagree about what the correct behaviour is, so neither can vouch for the other."}</p>;
   if (e.kind === "edit") return <Diff text={e.diff ?? ""} />;
   if (e.kind === "gate") return <><p>{e.reason}</p>{e.detail && !(e.ok && e.gate === "repair") && <Code text={e.detail} max={30} />}</>;
   if (e.kind === "verdict") return <><p>{e.reason}</p>{e.summary && <p>{e.summary}</p>}</>;
@@ -58,12 +62,12 @@ export default function Player({ run, live = false }: { run: Run; live?: boolean
   useEffect(() => {
     if (!playing || at >= last) { if (playing && at >= last) setPlaying(false); return; }
     const kind = steps[at]?.e.kind;
-    const id = setTimeout(() => setAt((n) => Math.min(n + 1, last)), kind === "gate" || kind === "edit" ? 2600 : 1400);
+    const id = setTimeout(() => setAt((n) => Math.min(n + 1, last)), kind === "gate" || kind === "edit" || kind === "cross" ? 2400 : 1100);
     return () => clearTimeout(id);
   }, [playing, at, last, steps]);
   useEffect(() => {
     const step = steps[Math.min(at, last)];
-    if (step) setPose({ ...poseAt(run, step.i), seed, x: 0.22, y: 0.06, size: 0.92, blob: true });
+    if (step) setPose({ ...poseAt(run, step.i), seed, x: 0.22, y: window.innerWidth < 820 ? -0.05 : 0.06, size: 0.92, blob: true });
     const row = list.current?.children[at] as HTMLElement | undefined;
     // Scroll only the list, never the page, so reading is not interrupted.
     if (row && list.current) list.current.scrollTo({ top: row.offsetTop - list.current.clientHeight / 2, behavior: "smooth" });

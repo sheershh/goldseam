@@ -13,10 +13,20 @@ class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
 
 export default function Stage() {
   const [ok, setOk] = useState(false);
+  const [covered, setCovered] = useState(false);
+  useEffect(() => {
+    // Nothing is drawn while solid sections hide the bowl, which saves the visitor's battery.
+    const look = () => {
+      const wall = document.querySelector(".shelf, .after");
+      setCovered(Boolean(wall && wall.getBoundingClientRect().top <= 0));
+    };
+    window.addEventListener("scroll", look, { passive: true });
+    return () => window.removeEventListener("scroll", look);
+  }, []);
   useEffect(() => {
     const probe = document.createElement("canvas").getContext("webgl2");
     setOk(Boolean(probe));
     probe?.getExtension("WEBGL_lose_context")?.loseContext();
   }, []);
-  return <div className="stage" aria-hidden="true">{ok && <Quiet><Scene /></Quiet>}</div>;
+  return <div className="stage" aria-hidden="true">{ok && <Quiet><Scene paused={covered} /></Quiet>}</div>;
 }
