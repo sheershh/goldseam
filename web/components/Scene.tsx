@@ -2,8 +2,8 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import Blob from "./scene/Blob";
 import Bowl from "./scene/Bowl";
+import Fluid from "./scene/Fluid";
 import Gallery from "./scene/Gallery";
 import Pool from "./scene/Pool";
 import Post from "./scene/Post";
@@ -28,7 +28,7 @@ function Studio({ shared }: { shared: Shared }) {
     };
     panel(0xfff4e2, 9, [-5, 5.5, 3.5], 5, 4);
     panel(0xffffff, 7, [6.5, 1.8, 1.5], 0.9, 7);
-    panel(0xe6fff4, 5, [1, 3, -8], 6, 2.4);
+    panel(0xdfe8ff, 2.2, [1, 3, -8], 6, 2.4);
     panel(0x0b0f0d, 1, [0, -6, 0], 14, 14);
     const pm = new THREE.PMREMGenerator(gl);
     const target = pm.fromScene(room, 0.03);
@@ -37,9 +37,9 @@ function Studio({ shared }: { shared: Shared }) {
   }, [gl, scene]);
   useFrame(({ clock }) => {
     const n = shared.dusk.value;
-    scene.environmentIntensity = THREE.MathUtils.lerp(1, 0.42, n);
+    scene.environmentIntensity = THREE.MathUtils.lerp(1, 0.75, n);
     if (sun.current) sun.current.intensity = 1.6 * (1 - n);
-    if (moon.current) moon.current.intensity = 2.4 * n;
+    if (moon.current) moon.current.intensity = 0.8 * n;
     if (fire.current) {
       // The gold is its own light while it runs.
       const flicker = 0.85 + 0.15 * Math.sin(clock.elapsedTime * 17) * Math.sin(clock.elapsedTime * 11.3);
@@ -50,7 +50,7 @@ function Studio({ shared }: { shared: Shared }) {
   return (
     <>
       <directionalLight ref={sun} position={[-4, 6, 3]} color="#fff2dc" />
-      <directionalLight ref={moon} position={[3, 3.5, -5]} color="#a9d3d6" intensity={0} />
+      <directionalLight ref={moon} position={[3, 3.5, -5]} color="#7fa8ff" intensity={0} />
       <pointLight ref={fire} color="#ff8a2a" intensity={0} distance={6} />
     </>
   );
@@ -69,7 +69,7 @@ function World() {
     <>
       <Studio shared={shared} />
       <primitive object={shared.group}><Bowl shared={shared} /></primitive>
-      <Blob shared={shared} />
+      <Fluid shared={shared} />
       <Sparks shared={shared} />
       <Gallery shared={shared} />
       <Pool shared={shared} />

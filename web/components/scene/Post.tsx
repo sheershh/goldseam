@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import { getPose } from "@/lib/stage";
+import { goldShader } from "./fluidShaders";
 import type { Shared } from "./shared";
 
 const MIPS = 6;
@@ -18,7 +19,7 @@ export default function Post({ shared }: { shared: Shared }) {
       vertexShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms: { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } },
       fragmentShader: `varying vec2 vUv; uniform sampler2D t; uniform vec2 px; uniform float first;
         vec3 s(float x, float y) { vec3 c = min(texture2D(t, vUv + vec2(x, y) * px).rgb, vec3(14.0));
-          if (first > 0.5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(0.75, 1.6, l) / (1.0 + l * 0.12); } return c; }
+          if (first > 0.5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1.0, 2.4, l) / (1.0 + l * 0.2); } return c; }
         void main() {
           vec3 c = s(0.,0.) * 0.125 + (s(-1.,-1.) + s(1.,-1.) + s(-1.,1.) + s(1.,1.)) * 0.125
             + (s(-2.,0.) + s(2.,0.) + s(0.,-2.) + s(0.,2.)) * 0.0625 + (s(-2.,-2.) + s(2.,-2.) + s(-2.,2.) + s(2.,2.)) * 0.03125;
@@ -43,12 +44,18 @@ export default function Post({ shared }: { shared: Shared }) {
         void main() { vec4 c = texture2D(t, vUv); vec3 glow = texture2D(b, vUv).rgb * k;
           gl_FragColor = vec4(show(c.rgb / max(c.a, 0.001)) * c.a + max(show(c.rgb + glow) - show(c.rgb), 0.0), c.a); }`,
     });
-    return { main: make(4), mips: Array.from({ length: MIPS }, () => make()), down, up, out, quad: new FullScreenQuad(), size: new THREE.Vector2() };
+    const main = make(4);
+    main.depthTexture = new THREE.DepthTexture(1, 1, THREE.UnsignedIntType);
+    const gold = new THREE.ShaderMaterial({
+      vertexShader, fragmentShader: goldShader, depthTest: false, depthWrite: false, blending: THREE.NoBlending, toneMapped: false,
+      uniforms: { t: { value: null }, tMain: { value: null }, tDepth: { value: null }, tFluid: { value: null }, px: { value: new THREE.Vector2() }, uT: { value: 0 }, uTan: { value: 1 }, uAspect: { value: 1 }, uNear: { value: 0.1 }, uFar: { value: 1000 }, uFloorY: { value: 0 }, uMirror: { value: 1 }, uOn: { value: 0 } },
+    });
+    return { main, mixed: make(), gold, spot: new THREE.Vector3(), mips: Array.from({ length: MIPS }, () => make()), down, up, out, quad: new FullScreenQuad(), size: new THREE.Vector2() };
   }, []);
-  useEffect(() => () => { p.main.dispose(); p.mips.forEach((m) => m.dispose()); p.down.dispose(); p.up.dispose(); p.out.dispose(); p.quad.dispose(); }, [p]);
+  useEffect(() => () => { p.main.dispose(); p.mixed.dispose(); p.gold.dispose(); p.mips.forEach((m) => m.dispose()); p.down.dispose(); p.up.dispose(); p.out.dispose(); p.quad.dispose(); }, [p]);
 
   const pace = useRef({ sum: 0, n: 0, seen: 0 });
-  useFrame(({ gl, scene, camera }, raw) => {
+  useFrame(({ gl, scene, camera, clock }, raw) => {
     if (getPose().still) { gl.setRenderTarget(null); gl.render(scene, camera); return; }
     // On a slow machine draw fewer pixels rather than fewer frames.
     if (raw < 0.2) { pace.current.sum += raw; pace.current.n++; }
@@ -59,7 +66,7 @@ export default function Post({ shared }: { shared: Shared }) {
     }
     gl.getDrawingBufferSize(p.size);
     if (p.main.width !== p.size.x || p.main.height !== p.size.y) {
-      p.main.setSize(p.size.x, p.size.y);
+      p.main.setSize(p.size.x, p.size.y); p.mixed.setSize(p.size.x, p.size.y);
       p.mips.forEach((m, i) => m.setSize(Math.max(1, p.size.x >> (i + 1)), Math.max(1, p.size.y >> (i + 1))));
     }
     const pass = (mat: THREE.ShaderMaterial, from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget | null) => {
@@ -72,11 +79,16 @@ export default function Post({ shared }: { shared: Shared }) {
     gl.setRenderTarget(p.main); gl.clear(); gl.render(scene, camera);
     const auto = gl.autoClear;
     gl.autoClear = false;
-    p.mips.forEach((m, i) => { p.down.uniforms.first.value = i ? 0 : 1; pass(p.down, i ? p.mips[i - 1] : p.main, m); });
+    const cam = camera as THREE.PerspectiveCamera, g = p.gold.uniforms;
+    g.tMain.value = p.main.texture; g.tDepth.value = p.main.depthTexture; g.tFluid.value = shared.fluid; g.uOn.value = shared.fluid ? 1 : 0;
+    g.uT.value = clock.elapsedTime; g.uTan.value = Math.tan((cam.fov * Math.PI) / 360); g.uAspect.value = cam.aspect; g.uNear.value = cam.near; g.uFar.value = cam.far;
+    g.uFloorY.value = p.spot.set(0, shared.floor, 0).project(cam).y * 0.5 + 0.5; g.uMirror.value = (1 - shared.focus) * (getPose().gallery >= 0 ? 0.3 : 1);
+    p.quad.material = p.gold; g.px.value.set(2 / p.size.x, 2 / p.size.y); gl.setRenderTarget(p.mixed); p.quad.render(gl);
+    p.mips.forEach((m, i) => { p.down.uniforms.first.value = i ? 0 : 1; pass(p.down, i ? p.mips[i - 1] : p.mixed, m); });
     for (let i = MIPS - 1; i > 0; i--) pass(p.up, p.mips[i], p.mips[i - 1]);
     p.out.uniforms.b.value = p.mips[0].texture;
-    p.out.uniforms.k.value = THREE.MathUtils.lerp(0.03, 0.2, shared.dusk.value) * (1 + shared.flash * 1.6);
-    pass(p.out, p.main, null);
+    p.out.uniforms.k.value = THREE.MathUtils.lerp(0.03, 0.13, shared.dusk.value) * (1 + shared.flash * 1.6);
+    pass(p.out, p.mixed, null);
     gl.autoClear = auto;
   }, 1);
   return null;

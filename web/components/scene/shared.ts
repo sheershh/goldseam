@@ -22,12 +22,14 @@ export type Shared = {
   pouring: boolean;
   focus: number;
   floor: number;
+  /** The liquid gold as drawn this frame, waiting to be laid over the scene. */
+  fluid: THREE.Texture | null;
   /** Seam points sorted by when gold reaches them, for sparks. */
   seam: { at: Float32Array; dist: Float32Array };
 };
 export const makeShared = (): Shared => ({
   group: new THREE.Group(), shardAt: [], next: 0, flow: 0, dusk: { value: 0 }, heat: 0, flash: 0, blow: new THREE.Vector3(),
-  pouring: false, focus: 0, floor: FLOOR, seam: { at: new Float32Array(), dist: new Float32Array() },
+  pouring: false, focus: 0, floor: FLOOR, fluid: null, seam: { at: new Float32Array(), dist: new Float32Array() },
   drops: Array.from({ length: DROPS }, () => new THREE.Vector4(0, 0, -99, 0)),
 });
 

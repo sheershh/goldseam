@@ -21,7 +21,7 @@ export default function Story({ seed, children, poses, etch, exhibits }: { seed:
       let at = 0;
       parts.slice(1).forEach((p) => { at += clamp((h * 0.9 - p.getBoundingClientRect().top) / (h * 0.8)); });
       const i = Math.min(Math.floor(at), full.length - 1), next = full[Math.min(i + 1, full.length - 1)], t = at - i;
-      const near = Math.min(Math.round(at), full.length - 1);
+      const near = Math.min(at < 0.3 ? 0 : Math.max(1, Math.round(at)), full.length - 1);
       if (near !== now) { now = near; pulse++; }
       const a = full[i], b = full[near];
       let gallery = -1;

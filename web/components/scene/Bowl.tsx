@@ -103,7 +103,7 @@ export default function Bowl({ shared }: { shared: Shared }) {
     // Place: beside the words, or with the chosen shard at the point the words are about.
     shared.focus = THREE.MathUtils.lerp(shared.focus, faced ? pose.focus : 0, ease);
     const fit = pose.still ? 1 : narrow ? 0.6 : THREE.MathUtils.clamp((viewport.width / 5.6) ** 1.5, 0.6, 1.12);
-    g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, pose.size * fit * (1 - 0.2 * pose.spread * (1 - pose.focus)), ease));
+    g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, pose.size * fit * (1 - 0.2 * Math.min(pose.spread, 1) * (1 - pose.focus)), ease));
     const px = viewport.width * (narrow ? 0 : pose.x), py = viewport.height * (pose.y + (narrow && !pose.still ? (pose.gallery >= 0 ? 0.05 : 0.2) : 0));
     tmp.aim.set(px, py, 0);
     if (faced) {
@@ -112,14 +112,14 @@ export default function Bowl({ shared }: { shared: Shared }) {
     }
     if (pose.gallery >= 0) { const d = -pose.gallery; tmp.aim.x += d * GAP; tmp.aim.z -= Math.min(Math.abs(d), 4) * 0.7; }
     g.position.lerp(tmp.aim, ease);
-    g.visible = pose.gallery < 4;
+    g.visible = pose.gallery < 4 && pose.spread < 5;
     g.updateMatrixWorld();
 
     // The bowl is whole for a moment, then breaks, starting where it was struck.
-    const age = pose.still || calm ? 99 : t - born.current;
+    const age = pose.still || calm || pose.word ? 99 : t - born.current;
     tmp.cast.setFromCamera(strike.current ?? pointer, camera);
     tmp.cast.ray.applyMatrix4(tmp.inv.copy(g.matrixWorld).invert());
-    const blow = strike.current && !calm && pose.gallery <= 0.5 && tmp.cast.ray.distanceSqToPoint(tmp.at.set(0, 0, 0)) < 1.9;
+    const blow = strike.current && !calm && !pose.word && pose.gallery <= 0.5 && tmp.cast.ray.distanceSqToPoint(tmp.at.set(0, 0, 0)) < 1.9;
     let worst = 0, burst = 0;
     parts.shards.forEach((s, i) => {
       const node = refs.current[i];

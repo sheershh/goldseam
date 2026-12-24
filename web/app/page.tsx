@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { Code, Diff } from "@/components/Code";
-import Headline from "@/components/Headline";
 import IssueForm from "@/components/IssueForm";
 import Prose from "@/components/Prose";
 import Shelf from "@/components/Shelf";
@@ -21,12 +20,12 @@ export default async function Home() {
   const reads = run.events.filter((e, i) => during(i) && e.kind === "tool" && ["read_file", "search"].includes(e.tool ?? "")).length;
   const seen = poseAt(run, read), fixed = poseAt(run, edit);
   const poses = [
-    { spread: 0.85, x: 0.265, size: 0.95 },
+    { spread: 6, x: 0.1, y: 0.05, size: 0.95, word: 1 },
     { ...seen, dusk: 1, face: seen.target ?? null, focus: 1, x: 0.24, y: 0.02, size: 2.1 },
     { ...poseAt(run, proof), dusk: 1, x: 0.23 },
     { ...fixed, target: fixed.bug ?? null, dusk: 1, face: fixed.bug ?? null, focus: 1, x: 0.24, y: 0.02, size: 2.1 },
     { ...poseAt(run, run.events.length - 1), dusk: 1, face: "blow" as const, x: 0.2, size: 1.12 },
-    { spread: 0, flow: 1, dusk: 1, blob: false, x: 0, y: 0.03, size: 0.95 },
+    { spread: 0, flow: 1, dusk: 1, x: 0, y: 0.03, size: 0.95 },
   ];
   // The first bowl in the walk is the one already on screen, so the others start from the second run.
   const exhibits = await Promise.all(index.runs.slice(1).map(async ({ id }) => {
@@ -36,7 +35,8 @@ export default async function Home() {
   return (
     <Story seed={seedOf(run.id)} poses={poses} etch={run.etch} exhibits={exhibits}>
       <section className="hero" data-scene>
-        <Headline>Bug fixes that come with proof</Headline>
+        <p className="word" aria-hidden="true">Goldseam</p>
+        <h1>Bug fixes that come with proof</h1>
         <p className="lead">Goldseam reads a GitHub issue, writes a test that shows the bug, and repairs the code. Plain checks, not the model, decide whether the repair holds.</p>
         <IssueForm runs={index.runs.map(({ id, repo, number }) => ({ id, repo, number }))} live={Boolean(process.env.GOLDSEAM_API)} />
         <p className="try">Try a recorded one: <Link href={`/runs/${run.id}`}>{run.repo} #{run.number}</Link></p>

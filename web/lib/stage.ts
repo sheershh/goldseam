@@ -20,7 +20,8 @@ export type Pose = {
   x: number;
   y: number;
   size: number;
-  blob: boolean;
+  /** 1 while the gold spells the name. */
+  word: number;
   /** 0 is daylight, 1 is the kiln at night, where gold is the only thing that shines. */
   dusk: number;
   /** Shard to turn towards the viewer, or "blow" for the point where the bowl was struck. */
@@ -34,8 +35,8 @@ export type Pose = {
 };
 
 export const REST: Pose = {
-  seed: 1, spread: 1, flow: 0, read: [], target: null, bug: null, pulse: 0, x: 0.2, y: 0, size: 1, blob: true,
-  dusk: 0, face: null, focus: 0, gallery: -1, still: false,
+  seed: 1, spread: 1, flow: 0, read: [], target: null, bug: null, pulse: 0, x: 0.2, y: 0, size: 1, word: 0,
+  dusk: 1, face: null, focus: 0, gallery: -1, still: false,
 };
 export type Exhibit = { seed: number; spread: number; flow: number; bug: number | null };
 
@@ -47,7 +48,7 @@ const tell = () => listeners.forEach((f) => f());
 export const getPose = () => pose;
 export function setPose(next: Partial<Pose>) {
   pose = { ...pose, ...next };
-  if (typeof document !== "undefined") document.body.dataset.mood = pose.gallery >= 0 ? "gallery" : pose.dusk > 0.5 ? "night" : "day";
+  if (typeof document !== "undefined") document.body.dataset.mood = pose.gallery >= 0 ? "gallery" : pose.word > 0.5 ? "word" : "night";
   tell();
 }
 export function setEtch(next: Etch[]) { etch = next; tell(); }

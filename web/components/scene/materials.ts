@@ -41,10 +41,10 @@ export function glazeUniforms(dusk: { value: number }) {
   };
 }
 
-/** Tenmoku glaze: near black, rust where it breaks, an oily sheen, and gold lettering cut into the outside. */
+/** Lapis glaze: deep blue with darker clouds and flecks of gold, and gold lettering cut into the outside. */
 export function glazeMaterial(uniforms: GlazeUniforms) {
   const m = new THREE.MeshPhysicalMaterial({
-    color: 0x131415, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.16, iridescence: 0.55, iridescenceIOR: 1.7,
+    color: 0x0a2a9c, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08, iridescence: 0.35, iridescenceIOR: 1.7,
     iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 420, side: THREE.DoubleSide,
   });
   m.onBeforeCompile = (s) => {
@@ -60,12 +60,13 @@ export function glazeMaterial(uniforms: GlazeUniforms) {
         ${NOISE}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         float cloud = fbm(vObj * 2.3 + 4.0), grit = vnoise(vObj * 60.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.036, 0.018), smoothstep(0.5, 0.74, cloud) * 0.85);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.115, 0.108), smoothstep(0.82, 0.95, grit) * 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.0, 0.012, 0.11), smoothstep(0.42, 0.7, cloud) * 0.9);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.75, 0.5, 0.16), smoothstep(0.88, 0.97, grit) * 0.7);
         vec2 cell = vec2(dot(vObj - uMid, uSide), -dot(vObj - uMid, uUp)) / max(uHalf, 0.001) * 0.5 + 0.5;
         vec2 uv = (uCell + cell) / vec2(${COLS}.0, ${ROWS}.0);
         vec2 inside = step(vec2(0.012), cell) * step(cell, vec2(0.988));
         gEtch = texture2D(uAtlas, vec2(uv.x, 1.0 - uv.y)).r * inside.x * inside.y * step(0.0, vFace) * step(0.001, uHalf);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.002, 0.006), uBug * 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.6, 0.2), gEtch * (0.55 + 0.45 * uGlow));`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + (fbm(vObj * 7.0) - 0.5) * 0.35, 0.3, gEtch);")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.85, gEtch);")
@@ -79,7 +80,7 @@ export function glazeMaterial(uniforms: GlazeUniforms) {
         vec3 lit = mix(vec3(1.0, 0.56, 0.14), vec3(1.0, 0.13, 0.03), uBug);
         totalEmissiveRadiance += lit * (gEtch * (uGlow * mix(0.9, 2.6, uDusk) + uDusk * 0.10) + rim * uGlow * mix(0.35, 0.5, uDusk) + uBug * uGlow * 0.05);
         // Light thrown on the glaze by gold still running through the cracks.
-        totalEmissiveRadiance += vec3(1.0, 0.42, 0.08) * uHeat * (0.03 + 0.25 * rim);`);
+        totalEmissiveRadiance += vec3(1.0, 0.42, 0.08) * uHeat * (0.01 + 0.2 * rim);`);
   };
   m.customProgramCacheKey = () => "glaze";
   return m;
