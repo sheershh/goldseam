@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from .github import Issue
 from .llm import LLM, LLMError, ToolCall
@@ -13,9 +13,11 @@ from .workspace import Workspace
 SYSTEM = """You fix bugs in Python repositories. You work in two stages and plain code checks each one.
 
 Stage 1, reproduce. Find the code the issue is about, then call write_test with a short pytest file that shows the bug. \
-The test must assert the CORRECT behaviour, so it fails now and will pass once the bug is fixed.
+The test must assert the CORRECT behaviour, so it fails now and will pass once the bug is fixed. Assert only what the \
+issue says or what the code already does in similar cases. Do not guess exact messages, formatting or whitespace.
 Stage 2, repair. Call edit_file to fix the cause in the source code, then call check_fix. It runs your test and the \
-project's own test suite. If it fails, read the output and correct your edit.
+project's own test suite. If it fails, read the output and correct your edit. If the project's tests show that your own \
+test assumed something wrong, submit a corrected one with write_test instead of bending the code to fit it.
 
 Rules:
 - Call exactly one tool in every reply.
@@ -59,10 +61,10 @@ CHECK = _tool("check_fix", "Run your test and the project's test suite against y
 
 STAGE_TOOLS = {
     "reproduce": [SEARCH, LIST, READ, PYTHON, TEST],
-    "repair": [SEARCH, READ, PYTHON, EDIT, CHECK],
+    "repair": [SEARCH, READ, PYTHON, EDIT, CHECK, TEST],
 }
 
-Emit = Callable[[dict], None]
+Emit = Callable[..., None]
 
 
 @dataclass
@@ -74,70 +76,58 @@ class Limits:
 
 
 @dataclass
-class Outcome:
+class Attempt:
     verdict: str  # verified | reproduced | unproven | error
     reason: str
     patch: str = ""
     test: str = ""
-    summary: str = ""
     steps: int = 0
     seconds: float = 0
-    tokens_in: int = 0
-    tokens_out: int = 0
-    baseline_passed: int = 0
-    extra: dict = field(default_factory=dict)
+    n: int = 0
+    judge: dict | None = None
 
 
 class Agent:
-    def __init__(self, issue: Issue, work: Workspace, llm: LLM, emit: Emit, limits: Limits | None = None) -> None:
-        self.issue, self.work, self.llm, self._emit = issue, work, llm, emit
+    """One attempt at one issue, on a repository that is already installed and measured."""
+
+    def __init__(
+        self,
+        issue: Issue,
+        work: Workspace,
+        llm: LLM,
+        emit: Emit,
+        limits: Limits | None = None,
+        files: list | None = None,
+    ) -> None:
+        self.issue, self.work, self.llm, self.emit = issue, work, llm, emit
         self.limits = limits or Limits()
         self.started = time.monotonic()
         self.stage = "reproduce"
-        self.messages: list[dict] = []
         self.steps = 0
         self.recent: list[tuple] = []
-
-    def emit(self, kind: str, **data: object) -> None:
-        self._emit({"t": round(time.monotonic() - self.started, 2), "kind": kind, **data})
-
-    # Run
-
-    def run(self) -> Outcome:
-        try:
-            self._prepare()
-            verdict, reason = self._loop()
-        except (LLMError, RuntimeError) as exc:
-            verdict, reason = "error", str(exc)[:400]
-        out = Outcome(verdict, reason, steps=self.steps, test=self.work.repro_code)
-        out.baseline_passed = len(self.work.baseline.passed)
-        if verdict != "error":
-            out.patch = self.work.diff()
-            out.summary = self._summarise(out)
-        out.seconds = round(time.monotonic() - self.started, 1)
-        out.tokens_in, out.tokens_out = self.llm.tokens_in, self.llm.tokens_out
-        self.emit("verdict", verdict=out.verdict, reason=out.reason, summary=out.summary)
-        return out
-
-    def _prepare(self) -> None:
-        self.emit("stage", stage="prepare")
-        self.work.checkout()
-        files = self.work.source_files()
-        self.emit("files", files=files[:60])
-        self.work.install()
-        self.work.box.cut_network()
-        self.emit("sealed")
-        base = self.work.measure_baseline()
-        self.emit("baseline", passed=len(base.passed), failed=len(base.failed))
-        listing = "\n".join(f"{f['path']} ({f['lines']} lines)" for f in files[:25])
-        self.messages = [
+        listing = "\n".join(f"{f['path']} ({f['lines']} lines)" for f in (files or [])[:25])
+        self.messages: list[dict] = [
             {"role": "system", "content": SYSTEM},
             {
                 "role": "user",
-                "content": f"Repository: {self.issue.repo}\n\nLargest source files:\n{listing}\n\n"
-                f"<issue>\n{self.issue.title}\n\n{self.issue.body[:6000]}\n</issue>\n\nStart with stage 1.",
+                "content": f"Repository: {issue.repo}\n\nLargest source files:\n{listing}\n\n"
+                f"<issue>\n{issue.title}\n\n{issue.body[:6000]}\n</issue>\n\nStart with stage 1.",
             },
         ]
+
+    def run(self) -> Attempt:
+        try:
+            verdict, reason = self._loop()
+        except LLMError as exc:
+            verdict, reason = "error", str(exc)[:400]
+        return Attempt(
+            verdict,
+            reason,
+            patch=self.work.diff(),
+            test=self.work.repro_code,
+            steps=self.steps,
+            seconds=round(time.monotonic() - self.started, 1),
+        )
 
     def _loop(self) -> tuple[str, str]:
         self.emit("stage", stage="reproduce")
@@ -222,7 +212,10 @@ class Agent:
         gate = self.work.gate_reproduction(code)
         self.emit("gate", gate="reproduction", ok=gate.ok, reason=gate.reason, detail=gate.detail[-1200:], code=code)
         if not gate.ok:
-            return f"REJECTED. {gate.reason}\n{gate.detail}\nWrite a corrected test."
+            kept = " Your earlier test still stands." if self.stage == "repair" else " Write a corrected test."
+            return f"REJECTED. {gate.reason}\n{gate.detail}\n{kept}"
+        if self.stage == "repair":
+            return f"ACCEPTED. {gate.reason} It replaces your earlier test. Call check_fix when the edit is complete."
         self.stage = "repair"
         self.emit("stage", stage="repair")
         return f"ACCEPTED. {gate.reason}\n{gate.detail}\n\nStage 2: fix the source code with edit_file, then call check_fix."
@@ -251,18 +244,6 @@ class Agent:
             if m["role"] == "tool" and len(m["content"]) > 300:
                 size -= (len(m["content"]) - 120) // 4
                 m["content"] = m["content"][:80] + "\n[older output removed; run the tool again if you need it]"
-
-    def _summarise(self, out: Outcome) -> str:
-        if not out.patch:
-            return ""
-        ask = (
-            f"Issue: {self.issue.title}\n\nPatch:\n{out.patch[:5000]}\n\n"
-            "In two or three plain sentences, say what caused the bug and what the patch changes. No headings."
-        )
-        try:
-            return self.llm.chat([{"role": "user", "content": ask}], max_tokens=2500).text[:900]
-        except LLMError:
-            return ""
 
 
 def _brief(args: dict) -> dict:

@@ -19,6 +19,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .top nav { display: flex; gap: clamp(1rem, 2.4vw, 2.2rem); }
 .top nav a { text-decoration: none; } .top nav a:hover { text-decoration: underline; }
 main { position: relative; z-index: 2; }
+.still { background: none; min-height: 0; } .still .top, .still .skip { display: none; }
 .wrap { padding: 2rem clamp(1.25rem, 5vw, 5rem); }
 
 .hero, .beat { min-height: 100svh; padding: 7rem clamp(1.25rem, 5vw, 5rem) 4rem; display: flex; flex-direction: column; justify-content: center; }

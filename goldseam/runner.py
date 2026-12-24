@@ -8,8 +8,9 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .agent import Agent, Limits
+from .agent import Limits
 from .github import Issue
+from .jury import solve
 from .llm import LLM
 from .sandbox import REPO, Sandbox, open_sandbox, write_file
 from .workspace import Workspace
@@ -22,6 +23,7 @@ def repair(
     limits: Limits | None = None,
     on_event: Callable[[dict], None] = lambda _: None,
     judge: Callable[[Sandbox, Workspace], dict] | None = None,
+    tries: int = 3,
 ) -> dict:
     events: list[dict] = []
 
@@ -33,8 +35,16 @@ def repair(
     box = open_sandbox(sandbox)
     try:
         work = Workspace(box, issue.repo, issue.base)
-        outcome = Agent(issue, work, llm, emit, limits).run()
-        judged = judge(box, work) if judge else None
+        outcome = solve(issue, work, llm, emit, limits, tries)
+        judged = None
+        if judge and outcome.attempts:
+            # Every attempt is marked, which shows what one attempt alone would have scored.
+            for a in outcome.attempts:
+                work.reset()
+                if a.patch:
+                    work.apply(a.patch)
+                a.judge = judge(box, work)
+            judged = next(a.judge for a in outcome.attempts if a.n == outcome.winner)
     finally:
         box.close()
     return {

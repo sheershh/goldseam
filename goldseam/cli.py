@@ -29,6 +29,12 @@ def show(event: dict) -> None:
             print(f"{t}    ! {event['text'][:160]}")
         case "gate":
             print(f"{t}  [{'PASS' if event['ok'] else 'FAIL'}] {event['gate']}: {event['reason'][:200]}")
+        case "attempt":
+            print(f"{t}  ---- attempt {event['n']}")
+        case "cross":
+            print(
+                f"{t}  fix {event['patch']} {'passes' if event['ok'] else 'fails'} the test from attempt {event['test']}"
+            )
         case "verdict":
             print(f"{t}  {event['verdict'].upper()}: {event['reason']}\n{event['summary']}")
     sys.stdout.flush()
@@ -45,7 +51,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model")
     parser.add_argument("--sandbox", default="vercel", choices=["vercel", "docker"])
     parser.add_argument("--steps", type=int, default=32)
-    parser.add_argument("--minutes", type=float, default=20)
+    parser.add_argument("--minutes", type=float, default=20, help="Time limit for each attempt")
+    parser.add_argument("--attempts", type=int, default=3, help="Most attempts to make; 1 turns cross-checking off")
     sub = parser.add_subparsers(dest="cmd", required=True)
     fix = sub.add_parser("fix", help="Work on one issue")
     fix.add_argument("url")
@@ -68,7 +75,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         if a.cmd == "fix":
-            run = repair(fetch_issue(a.url, a.base), LLM(a.provider, a.model), a.sandbox, limits, show)
+            run = repair(
+                fetch_issue(a.url, a.base), LLM(a.provider, a.model), a.sandbox, limits, show, tries=a.attempts
+            )
             print(run["outcome"]["patch"] or "No patch.")
             if a.out:
                 save(run, a.out)
@@ -78,7 +87,9 @@ def main(argv: list[str] | None = None) -> int:
         for name in ids:
             case = json.loads((folder / f"{name}.json").read_text())
             print(f"\n#### {name}: {case['title']}")
-            run = repair(case_issue(case), LLM(a.provider, a.model), a.sandbox, limits, show, hidden_test_judge(case))
+            run = repair(
+                case_issue(case), LLM(a.provider, a.model), a.sandbox, limits, show, hidden_test_judge(case), a.attempts
+            )
             run["case"] = name
             save(run, a.out / f"{name}.json")
             print(f"hidden tests: {run['judge']}")

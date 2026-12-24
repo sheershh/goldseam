@@ -107,6 +107,8 @@ class LLM:
                 res = self._client.post("/chat/completions", json=body)
             except httpx.HTTPError as exc:
                 last = f"{type(exc).__name__}: {exc}"
+                if isinstance(exc, httpx.TimeoutException) and attempt:
+                    break  # a model this slow will not speed up
             else:
                 if res.status_code == 200:
                     return res.json()

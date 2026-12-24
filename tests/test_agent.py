@@ -5,8 +5,9 @@ import json
 import httpx
 import pytest
 
-from goldseam.agent import Agent, Limits
+from goldseam.agent import Limits
 from goldseam.github import GitHubError, Issue, parse_issue_url
+from goldseam.jury import solve
 from goldseam.llm import LLM, LLMError, Reply, ToolCall
 
 ISSUE = Issue(
@@ -33,10 +34,10 @@ class Script:
         return Reply("", [ToolCall("1", name, args)], {"role": "assistant", "content": ""})
 
 
-def run(work, *calls, **limits):
+def run(work, *calls, tries=1, **limits):
     work.checkout = work.install = lambda: None
     events, llm = [], Script(*calls)
-    return Agent(ISSUE, work, llm, events.append, Limits(**limits)).run(), events, llm
+    return solve(ISSUE, work, llm, events.append, Limits(**limits), tries), events, llm
 
 
 def test_full_repair(work):

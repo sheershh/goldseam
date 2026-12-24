@@ -99,7 +99,7 @@ function Bowl({ shared }: { shared: Shared }) {
     seam.setAttribute("aOffset", new THREE.BufferAttribute(bowl.seam.offset, 3));
     seam.setAttribute("aDist", new THREE.BufferAttribute(bowl.seam.dist, 1));
     const flow = { value: 0 };
-    const gold = new THREE.MeshStandardMaterial({ color: 0xffb03a, metalness: 1, roughness: 0.17, side: THREE.DoubleSide });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffb640, metalness: 1, roughness: 0.2, emissive: 0x3a1c00, side: THREE.DoubleSide });
     gold.onBeforeCompile = (s) => {
       s.uniforms.uFlow = flow;
       s.vertexShader = s.vertexShader
@@ -131,8 +131,11 @@ function Bowl({ shared }: { shared: Shared }) {
     const narrow = size.width < 820;
     g.position.x = damp(g.position.x, viewport.width * (narrow ? 0 : pose.x), 3, dt);
     g.position.y = damp(g.position.y, viewport.height * (narrow ? pose.y + 0.2 : pose.y), 3, dt);
-    g.scale.setScalar(damp(g.scale.x, pose.size * (narrow ? 0.66 : 1), 3, dt));
-    g.rotation.y += dt * (pose.flow > 0.5 ? 0.22 : 0.09);
+    // A bowl that is apart takes more room, so it is drawn smaller and never covers the words beside it.
+    const fit = pose.still ? 1 : narrow ? 0.66 : THREE.MathUtils.clamp(viewport.width / 5.6, 0.62, 1.12);
+    g.scale.setScalar(damp(g.scale.x, pose.size * fit * (1 - 0.2 * pose.spread), 3, dt));
+    if (pose.still) g.rotation.y = 0.5;
+    else g.rotation.y += dt * (pose.flow > 0.5 ? 0.22 : 0.09);
     let worst = 0;
     parts.shards.forEach((s, i) => {
       const node = refs.current[i];
@@ -174,7 +177,7 @@ function Blob({ shared }: { shared: Shared }) {
   const ref = useRef<THREE.Mesh>(null);
   const state = useMemo(() => ({
     pos: Array.from({ length: BALLS }, () => new THREE.Vector3(0, 0.6, 0)),
-    goal: new THREE.Vector3(), mid: new THREE.Vector3(), pulse: 0, fall: -1, vel: 0, size: 1,
+    goal: new THREE.Vector3(), mid: new THREE.Vector3(), pulse: 0, fall: -1, vel: 0, size: 1, loose: 1.7,
     uniforms: {
       uBalls: { value: Array.from({ length: BALLS }, () => new THREE.Vector4()) },
       uTime: { value: 0 }, uBound: { value: new THREE.Vector4() }, uViewProj: { value: new THREE.Matrix4() },
@@ -185,12 +188,15 @@ function Blob({ shared }: { shared: Shared }) {
   }), [state]);
   useEffect(() => () => material.dispose(), [material]);
 
-  useFrame(({ clock }, raw) => {
+  useFrame(({ clock, pointer }, raw) => {
     const dt = Math.min(raw, 0.05), t = clock.elapsedTime, pose = getPose(), s = state, g = shared.group;
     const at = pose.target !== null ? shared.shardAt[pose.target] : undefined;
     if (at) s.goal.copy(at).multiplyScalar(1.12);
-    else s.goal.set(Math.sin(t * 0.45) * 0.5, 0.25 + Math.sin(t * 0.7) * 0.16, Math.cos(t * 0.38) * 0.45);
+    else s.goal.set(0, 0.72 + Math.sin(t * 0.7) * 0.12, 0);
     g.localToWorld(s.goal);
+    // With nothing to read it wanders above the bowl and leans towards the pointer.
+    if (!at) { s.goal.x += Math.sin(t * 0.5) * 0.3 + pointer.x * 0.35; s.goal.z += 0.35 + Math.cos(t * 0.4) * 0.25; s.goal.y += pointer.y * 0.2; }
+    s.loose = damp(s.loose, at ? 1 : 1.7, 2, dt);
     s.size = damp(s.size, pose.blob ? 1 - THREE.MathUtils.smoothstep(shared.flow, 0.02, 0.7) : 0, 4, dt);
     const scale = g.scale.x * s.size;
 
@@ -198,9 +204,9 @@ function Blob({ shared }: { shared: Shared }) {
     for (let i = 1; i < BALLS - 1; i++) {
       // Each ball chases the one ahead, which is what stretches the liquid when it moves.
       s.mid.copy(s.pos[i - 1]);
-      s.mid.x += Math.sin(t * 1.3 + i * 2.4) * 0.17 * g.scale.x;
-      s.mid.y += Math.cos(t * 1.1 + i * 1.9) * 0.15 * g.scale.x;
-      s.mid.z += Math.sin(t * 0.9 + i * 3.1) * 0.15 * g.scale.x;
+      s.mid.x += Math.sin(t * 1.3 + i * 2.4) * 0.17 * s.loose * g.scale.x;
+      s.mid.y += Math.cos(t * 1.1 + i * 1.9) * 0.13 * s.loose * g.scale.x;
+      s.mid.z += Math.sin(t * 0.9 + i * 3.1) * 0.13 * s.loose * g.scale.x;
       s.pos[i].lerp(s.mid, 1 - Math.exp(-(7 - i * 0.75) * dt));
     }
     const d = s.pos[BALLS - 1];
@@ -249,6 +255,7 @@ function Pool({ shared }: { shared: Shared }) {
     const t = clock.elapsedTime;
     (mirror.material as THREE.ShaderMaterial).uniforms.uTime.value = t;
     mirror.position.x = shared.group.position.x;
+    mirror.visible = !getPose().still;
     if (last.current.distanceTo(pointer) > 0.07) {
       last.current.copy(pointer);
       hit.ray.setFromCamera(pointer, camera);

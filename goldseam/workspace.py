@@ -76,6 +76,7 @@ class Workspace:
         self.box, self.repo, self.base = box, repo, base
         self.baseline = TestRun()
         self.repro_code = ""
+        self.untracked: set[str] = set()
 
     # Setup
 
@@ -118,8 +119,36 @@ class Workspace:
         return sorted(files, key=lambda f: -f["lines"])
 
     def measure_baseline(self) -> TestRun:
-        self.baseline = self.run_suite()
+        """Two runs, so a test that only passes sometimes is never held against a fix."""
+        self.baseline, again = self.run_suite(), self.run_suite()
+        self.baseline.passed &= again.passed
+        self.untracked = self._untracked()
         return self.baseline
+
+    def _untracked(self) -> set[str]:
+        return set(self.box.sh(f"cd {REPO} && git ls-files --others --exclude-standard").out.splitlines())
+
+    def reset(self) -> None:
+        """Back to the original checkout, so attempts cannot learn from or damage each other."""
+        new = " ".join(shlex.quote(p) for p in sorted(self._untracked() - self.untracked))
+        res = self.box.sh(
+            f"cd {REPO} && git checkout -q -f HEAD -- . && rm -rf {AUX}/repro/* {new and '&& rm -f -- ' + new}"
+        )
+        if not res.ok:
+            raise RuntimeError(f"Could not reset the repository: {res.out[-200:]}")
+        self.repro_code = ""
+
+    def apply(self, patch: str) -> None:
+        write_file(self.box, f"{AUX}/fix.patch", patch)
+        res = self.box.sh(f"cd {REPO} && git apply --whitespace=nowarn {AUX}/fix.patch")
+        if not res.ok:
+            raise RuntimeError(f"Could not apply a recorded patch: {res.out[-200:]}")
+
+    def passes(self, test: str) -> bool:
+        """Whether the code as it stands passes a given reproduction test."""
+        write_file(self.box, REPRO, test)
+        run = self.run_repro()
+        return bool(run.passed) and not run.failed
 
     # Tests
 
@@ -164,6 +193,14 @@ class Workspace:
 
     def gate_reproduction(self, code: str) -> Gate:
         """Pass only if the test fails, twice, on untouched code, for a reason that is not the test's own fault."""
+        gate = self._try_reproduction(code)
+        if gate.ok:
+            self.repro_code = code
+        elif self.repro_code:
+            write_file(self.box, REPRO, self.repro_code)
+        return gate
+
+    def _try_reproduction(self, code: str) -> Gate:
         write_file(self.box, REPRO, code)
         with self._pristine():
             first, second = self.run_repro(), self.run_repro()
@@ -178,7 +215,6 @@ class Workspace:
             return Gate(False, "The test itself is broken, so its failure proves nothing.", broken[0][-1500:])
         if first.failed.keys() != second.failed.keys():
             return Gate(False, "The test gives different results on each run.", first.out[-800:])
-        self.repro_code = code
         return Gate(True, "The test fails on the unfixed code.", next(iter(first.failed.values()))[-1500:])
 
     def gate_repair(self) -> Gate:
@@ -258,8 +294,15 @@ class Workspace:
         return "".join(difflib.unified_diff(text.splitlines(True), after.splitlines(True), rel, rel, n=2))
 
     def run_python(self, code: str) -> str:
+        """Runs a script. Anything it changes in the repository is undone: edits only count through `edit`."""
+        before = self.diff()
         write_file(self.box, f"{AUX}/scratch.py", code)
         res = self.box.sh(f"cd {AUX} && {PY} scratch.py", 30)
+        if self.diff() != before:
+            self.box.sh(f"cd {REPO} && git checkout -q -f HEAD -- .")
+            if before:
+                self.apply(before)
+            return f"exit code {res.code}\n{res.out[-2300:]}\nThe script changed repository files. That was undone; use edit_file."
         return f"exit code {res.code}\n{res.out[-2500:]}"
 
     def diff(self) -> str:

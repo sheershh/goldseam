@@ -17,10 +17,10 @@ export default async function Home() {
   const files = run.events.find((e) => e.kind === "files")?.files ?? [];
   const reads = run.events.filter((e) => e.kind === "tool" && ["read_file", "search"].includes(e.tool ?? "")).length;
   const poses = [
-    { spread: 0.85, x: 0.21 },
-    { ...poseAt(run, read), x: 0.2 },
-    { ...poseAt(run, proof), x: 0.2 },
-    { ...poseAt(run, edit), x: 0.2 },
+    { spread: 0.85, x: 0.24 },
+    { ...poseAt(run, read), x: 0.24 },
+    { ...poseAt(run, proof), x: 0.23 },
+    { ...poseAt(run, edit), x: 0.22 },
     { ...poseAt(run, run.events.length - 1), x: 0.2 },
     { spread: 0, flow: 1, y: 1.5, blob: false },
   ];

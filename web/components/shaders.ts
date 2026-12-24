@@ -39,7 +39,7 @@ ${STUDIO}
 float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 float map(vec3 p) {
   float d = 1e3;
-  for (int i = 0; i < ${BALLS}; i++) if (uBalls[i].w > 0.001) d = smin(d, length(p - uBalls[i].xyz) - uBalls[i].w, 0.24);
+  for (int i = 0; i < ${BALLS}; i++) if (uBalls[i].w > 0.001) d = smin(d, length(p - uBalls[i].xyz) - uBalls[i].w, 0.3);
   return d + (sin(p.x * 13.0 + uTime * 2.1) * sin(p.y * 11.0 - uTime * 1.7) * sin(p.z * 12.0 + uTime * 1.3)) * 0.009;
 }
 void main() {

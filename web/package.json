@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "data": "node scripts/build-data.mjs",
+    "bowls": "node scripts/bowls.mjs",
     "dev": "next dev -p 3300",
     "build": "next build",
     "start": "next start -p 3300",

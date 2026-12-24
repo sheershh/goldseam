@@ -20,10 +20,12 @@ export type Pose = {
   y: number;
   size: number;
   blob: boolean;
+  /** A posed picture for the shelf: no pool, no drift. */
+  still: boolean;
 };
 
 export const REST: Pose = {
-  seed: 1, spread: 1, flow: 0, read: [], target: null, bug: null, pulse: 0, x: 0.2, y: 0, size: 1, blob: true,
+  seed: 1, spread: 1, flow: 0, read: [], target: null, bug: null, pulse: 0, x: 0.2, y: 0, size: 1, blob: true, still: false,
 };
 
 let pose: Pose = REST;
