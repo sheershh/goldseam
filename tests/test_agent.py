@@ -1,0 +1,121 @@
+"""Drives the whole loop with a scripted model, so the control flow is tested without one."""
+
+import json
+
+import httpx
+import pytest
+
+from goldseam.agent import Agent, Limits
+from goldseam.github import GitHubError, Issue, parse_issue_url
+from goldseam.llm import LLM, LLMError, Reply, ToolCall
+
+ISSUE = Issue(
+    "me/tiny", 1, "last() ignores default", "last([], 5) gives None", "https://github.com/me/tiny/issues/1", "HEAD"
+)
+TEST = "from tiny import last\n\ndef test_default():\n    assert last([], default=5) == 5\n"
+
+
+class Script:
+    """Plays back a fixed list of tool calls."""
+
+    tokens_in = tokens_out = 0
+
+    def __init__(self, *calls):
+        self.calls, self.seen = list(calls), []
+
+    def chat(self, messages, tools=None, max_tokens=0):
+        self.seen.append((messages[-1]["content"], [t["function"]["name"] for t in tools or []]))
+        if not tools:
+            return Reply("Because the default was ignored.", [], {})
+        if not self.calls:
+            return Reply("I am done.", [], {})
+        name, args = self.calls.pop(0)
+        return Reply("", [ToolCall("1", name, args)], {"role": "assistant", "content": ""})
+
+
+def run(work, *calls, **limits):
+    work.checkout = work.install = lambda: None
+    events, llm = [], Script(*calls)
+    return Agent(ISSUE, work, llm, events.append, Limits(**limits)).run(), events, llm
+
+
+def test_full_repair(work):
+    out, events, _ = run(
+        work,
+        ("search", {"query": "def last"}),
+        ("write_test", {"code": TEST}),
+        ("edit_file", {"path": "tiny.py", "old": "        return None", "new": "        return default"}),
+        ("check_fix", {}),
+    )
+    assert out.verdict == "verified"
+    assert "+        return default" in out.patch
+    assert out.summary
+    assert [e["ok"] for e in events if e["kind"] == "gate"] == [True, True]
+
+
+def test_nothing_can_be_edited_before_the_bug_is_proven(work):
+    out, events, _ = run(work, ("edit_file", {"path": "tiny.py", "old": "return None", "new": "return default"}))
+    assert out.verdict == "unproven"
+    assert out.patch == ""
+    assert "not available now" in next(e["text"] for e in events if e["kind"] == "result")
+
+
+def test_claiming_success_in_words_is_not_success(work):
+    out, _, _ = run(work, ("write_test", {"code": TEST}))
+    assert out.verdict == "reproduced"
+
+
+def test_bad_arguments_are_reported_not_raised(work):
+    out, events, _ = run(work, ("search", {}), ("read_file", {"path": "../../secret"}))
+    texts = [e["text"] for e in events if e["kind"] == "result"]
+    assert "Missing argument" in texts[0]
+    assert "inside the repository" in texts[1]
+    assert out.verdict == "unproven"
+
+
+def test_repeating_the_same_call_is_blocked(work):
+    _, events, _ = run(work, *[("search", {"query": "last"})] * 3)
+    assert "already ran" in [e["text"] for e in events if e["kind"] == "result"][-1]
+
+
+def test_step_limit(work):
+    out, _, _ = run(work, *[("search", {"query": str(i)}) for i in range(9)], reproduce_steps=4)
+    assert out.verdict == "unproven"
+    assert out.steps == 4
+
+
+@pytest.mark.parametrize("url", ["https://github.com/a/b/issues/12", "github.com/a/b/issues/12#issuecomment-1"])
+def test_issue_links(url):
+    assert parse_issue_url(url) == ("a/b", 12)
+
+
+@pytest.mark.parametrize(
+    "url", ["https://github.com/a/b/pull/12", "https://evil.com/github.com/a/b/issues/1", "a/b#1", ""]
+)
+def test_other_links_are_refused(url):
+    with pytest.raises(GitHubError):
+        parse_issue_url(url)
+
+
+def fake_llm(handler):
+    return LLM("local", _client=httpx.Client(base_url="http://x", transport=httpx.MockTransport(handler)))
+
+
+def test_llm_retries_when_rate_limited(monkeypatch):
+    monkeypatch.setattr("time.sleep", lambda _: None)
+    answers = iter([httpx.Response(429), httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]})])
+    assert fake_llm(lambda _: next(answers)).chat([]).text == "hi"
+
+
+def test_llm_does_not_retry_a_rejected_request():
+    seen = []
+    with pytest.raises(LLMError, match="400"):
+        fake_llm(lambda r: seen.append(r) or httpx.Response(400, text="bad")).chat([])
+    assert len(seen) == 1
+
+
+def test_llm_survives_malformed_tool_arguments():
+    call = {"id": "1", "function": {"name": "search", "arguments": "{not json"}}
+    reply = fake_llm(lambda _: httpx.Response(200, json={"choices": [{"message": {"tool_calls": [call]}}]})).chat([])
+    assert reply.tool_calls[0].error
+    assert json.dumps(reply.message)

@@ -1,0 +1,64 @@
+# Runs the benchmark with an open-weights model on GitHub's standard runners.
+# No API key and no paid service is involved: the model runs on the runner's own CPU.
+name: bench
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Case ids separated by spaces, or all
+        default: all
+      model:
+        type: choice
+        options: [gpt-oss-20b, qwen3-coder-30b]
+        default: gpt-oss-20b
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      cases: ${{ steps.list.outputs.cases }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        env:
+          CASES: ${{ inputs.cases }}
+        run: |
+          if [ "$CASES" = all ]; then names=$(ls bench/cases | sed 's/\.json$//'); else names=$(tr ' ' '\n' <<< "$CASES"); fi
+          echo "cases=$(jq -Rnc '[inputs | select(length > 0)]' <<< "$names")" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ${{ fromJSON(needs.plan.outputs.cases) }}
+    env:
+      CASE: ${{ matrix.case }}
+      MODEL: ${{ inputs.model }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - name: Download the model and check its hash
+        run: bash bench/models/fetch.sh "$MODEL"
+      - name: Start the model server
+        run: |
+          docker run -d --name llm -p 127.0.0.1:8091:8080 -v "$HOME/models:/models:ro" ghcr.io/ggml-org/llama.cpp:server \
+            -m /models/model.gguf --alias "$MODEL" --host 0.0.0.0 --port 8080 -c 32768 -np 1 -t 4 --jinja
+          for _ in $(seq 120); do curl -sf http://127.0.0.1:8091/health && exit 0; sleep 3; done
+          docker logs llm | tail -40; exit 1
+      - run: docker pull -q ghcr.io/astral-sh/uv:python3.13-bookworm
+      - name: Run the agent
+        env:
+          GOLDSEAM_LLM_TIMEOUT: "2400"
+        run: uv run goldseam --model "$MODEL" --sandbox docker --minutes 300 bench "$CASE" --out "runs/$MODEL"
+      - if: always()
+        run: docker logs llm 2>&1 | grep -E "eval time|error" | tail -20; free -g
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: run-${{ inputs.model }}-${{ matrix.case }}
+          path: runs/
+          retention-days: 30
