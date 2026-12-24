@@ -41,6 +41,8 @@ figure { min-width: 0; margin-top: .6rem; width: 100%; } figcaption { font-weigh
 .code code { display: block; width: max-content; min-width: 100%; padding: 0 1.1rem; }
 .code span { display: block; margin: 0 -1.1rem; padding: 0 1.1rem; } .code .add { background: #473509; color: #ffdd92; } .code .del { background: #3a1914; color: #f2b8ad; } .code .hunk { color: #93a79c; }
 
+p code { font: 500 .88em/1 var(--mono), monospace; overflow-wrap: anywhere; }
+
 .shelf { background: #141c18; color: #dfe8e2; padding: 6rem clamp(1.25rem, 5vw, 5rem) 5rem; }
 .shelf-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 2rem 4rem; align-items: end; }
 .shelf-head h2 { font-size: clamp(2.2rem, 5vw, 4.4rem); line-height: 1.02; } .shelf-head p { max-width: 38rem; }

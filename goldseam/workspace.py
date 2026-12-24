@@ -276,11 +276,16 @@ class Workspace:
         if count == 0 and (shifted := match_ignoring_indent(text, old, new)):
             old, new = shifted
             count = text.count(old)
+        if count > 1:
+            lines = [text.count("\n", 0, m.start()) + 1 for m in re.finditer(re.escape(old), text)]
+            raise ValueError(
+                f"`old` appears {count} times in {rel}, at lines {', '.join(map(str, lines[:8]))}. "
+                "Add the line above or below the one you mean to both `old` and `new`, so that it matches only there."
+            )
         if count != 1:
-            hint = "" if count else nearest(text, old)
             raise ValueError(
                 f"`old` must match exactly one place in {rel}, but it matches {count}. "
-                f"Copy it from read_file without the line numbers.{hint}"
+                f"Copy it from read_file without the line numbers.{nearest(text, old)}"
             )
         after = text.replace(old, new)
         if rel.endswith(".py"):

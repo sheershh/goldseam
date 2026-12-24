@@ -33,7 +33,9 @@ for (const c of cases) {
 const solved = runs.filter((r) => r.verdict === "verified" && r.judge?.solved);
 const claimed = runs.filter((r) => r.verdict === "verified");
 // The front page tells one real run. Prefer a solved one that shows the full arc in few steps.
-const featured = [...solved].sort((a, b) => a.steps - b.steps)[Math.min(1, solved.length - 1)]?.id ?? runs[0]?.id ?? null;
+// It has to be one of the blind cases, with a summary short enough to read there.
+const tidy = (id) => { const { summary } = JSON.parse(fs.readFileSync(path.join(out, `${id}.json`), "utf8")); return summary.length < 620 && !summary.includes("```"); };
+const featured = solved.filter((r) => r.id !== "python-dotenv-699" && tidy(r.id)).sort((a, b) => a.steps - b.steps)[0]?.id ?? runs[0]?.id ?? null;
 const index = {
   model, total: cases.length, ran: runs.length, claimed: claimed.length, solved: solved.length, alone,
   proven: runs.filter((r) => ["verified", "unconfirmed", "reproduced"].includes(r.verdict)).length, featured,

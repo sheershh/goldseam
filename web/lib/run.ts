@@ -65,7 +65,7 @@ export function poseAt(run: Pick<Run, "events" | "verdict" | "judge">, upTo: num
       const mended = conclusion(run).mended;
       pose.target = null;
       if (e.verdict === "unconfirmed") pose.spread = 0.14;
-      if (e.verdict === "verified") { pose.spread = 0; pose.flow = mended ? 1 : 0.4; }
+      if (e.verdict === "verified") { pose.spread = 0; pose.flow = mended ? 1 : 0.16; }
     }
   }
   return pose;

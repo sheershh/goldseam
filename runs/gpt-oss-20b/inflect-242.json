@@ -1,0 +1,563 @@
+{
+ "issue": {
+  "repo": "jaraco/inflect",
+  "number": 242,
+  "title": "number_to_words leaks IndexError instead of NumOutOfRangeError for huge inputs",
+  "body": "Hi,\n\nFound via an adversarial test pass on `inflect/__init__.py` against the main branch (version `7.5.1.dev33+g262a247d2`).\n\n`engine().number_to_words(n)` is documented to raise `NumOutOfRangeError` for out-of-range inputs (the exception is imported and advertised). For numbers requiring magnitude index >= 12 (roughly 10^36 and above), instead of that documented exception, an uncaught `IndexError: list index out of range` leaks from `tenfn` at `inflect/__init__.py:3699`.\n\n## Minimal repro\n\n```python\nimport inflect\np = inflect.engine()\np.number_to_words(10**40)\n# Expected: raises NumOutOfRangeError\n# Actual: IndexError: list index out of range\n#         from tenfn -> mill[mindex] (inflect/__init__.py:3699)\n```\n\nSame failure mode at `10**36`, `10**40`, and `10**100` (all parametrized in my probe; all three exhibit the same IndexError).\n\n## Why it matters\n\nLibrary users who wrap calls in `try: ... except NumOutOfRangeError` (which is the documented contract) will not catch `IndexError`. Their code will crash unexpectedly when given a number above the supported range.\n\n## Suggested fix\n\nEither expand the `mill` table to cover larger magnitudes (probably impractical past a point), or guard `mill[mindex]` in `tenfn` with a magnitude-bounds check that raises `NumOutOfRangeError` when the magnitude would exceed `len(mill) - 1`.\n\nHappy to send a PR if helpful. Thanks for the library.",
+  "url": "https://github.com/jaraco/inflect/issues/242",
+  "base": "646bec1e4a7c1bdfe03db866f7ae3bf0d0dc5d7b",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-24T19:15:12+00:00",
+ "outcome": {
+  "verdict": "verified",
+  "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+  "patch": "diff --git a/inflect/__init__.py b/inflect/__init__.py\nindex 9f692ad..b297b44 100644\n--- a/inflect/__init__.py\n+++ b/inflect/__init__.py\n@@ -3691,7 +3691,7 @@ class engine:\n             unit_part = unit[units]\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n         if hundreds:\n",
+  "test": "import pytest\nfrom inflect import engine, NumOutOfRangeError\n\n# Test that number_to_words raises NumOutOfRangeError for huge numbers\n@pytest.mark.parametrize(\"n\", [10**36, 10**40, 10**100])\ndef test_number_to_words_out_of_range(n):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(n)\n",
+  "summary": "The bug happened because the code tried to index a pre‑built list of mill names (`mill[mindex]`) for very large numbers. When `mindex` grew beyond the list’s bounds, Python raised an `IndexError` instead of the library’s intended `NumOutOfRangeError`. The patch replaces that direct list lookup with a call to `self.millfn(mindex)`, which safely handles out‑of‑range indices by raising the correct exception.",
+  "winner": 1,
+  "attempts": [
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/inflect/__init__.py b/inflect/__init__.py\nindex 9f692ad..b297b44 100644\n--- a/inflect/__init__.py\n+++ b/inflect/__init__.py\n@@ -3691,7 +3691,7 @@ class engine:\n             unit_part = unit[units]\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n         if hundreds:\n",
+    "test": "import pytest\nfrom inflect import engine, NumOutOfRangeError\n\n# Test that number_to_words raises NumOutOfRangeError for huge numbers\n@pytest.mark.parametrize(\"n\", [10**36, 10**40, 10**100])\ndef test_number_to_words_out_of_range(n):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(n)\n",
+    "steps": 9,
+    "seconds": 451.6,
+    "n": 1,
+    "judge": {
+     "solved": true,
+     "passed": 2,
+     "needed": 2,
+     "broke": 0
+    }
+   },
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/inflect/__init__.py b/inflect/__init__.py\nindex 9f692ad..b297b44 100644\n--- a/inflect/__init__.py\n+++ b/inflect/__init__.py\n@@ -3691,7 +3691,7 @@ class engine:\n             unit_part = unit[units]\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n         if hundreds:\n",
+    "test": "import pytest\nimport inflect\n\np = inflect.engine()\n\n@pytest.mark.parametrize(\"n\", [10**36, 10**40, 10**100])\ndef test_number_to_words_out_of_range(n):\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(n)\n",
+    "steps": 11,
+    "seconds": 379.5,
+    "n": 2,
+    "judge": {
+     "solved": true,
+     "passed": 2,
+     "needed": 2,
+     "broke": 0
+    }
+   }
+  ],
+  "steps": 20,
+  "seconds": 884.9,
+  "tokens_in": 41778,
+  "tokens_out": 2928,
+  "baseline_passed": 245
+ },
+ "judge": {
+  "solved": true,
+  "passed": 2,
+  "needed": 2,
+  "broke": 0
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "jaraco/inflect",
+   "number": 242,
+   "title": "number_to_words leaks IndexError instead of NumOutOfRangeError for huge inputs",
+   "body": "Hi,\n\nFound via an adversarial test pass on `inflect/__init__.py` against the main branch (version `7.5.1.dev33+g262a247d2`).\n\n`engine().number_to_words(n)` is documented to raise `NumOutOfRangeError` for out-of-range inputs (the exception is imported and advertised). For numbers requiring magnitude index >= 12 (roughly 10^36 and above), instead of that documented exception, an uncaught `IndexError: list index out of range` leaks from `tenfn` at `inflect/__init__.py:3699`.\n\n## Minimal repro\n\n```python\nimport inflect\np = inflect.engine()\np.number_to_words(10**40)\n# Expected: raises NumOutOfRangeError\n# Actual: IndexError: list index out of range\n#         from tenfn -> mill[mindex] (inflect/__init__.py:3699)\n```\n\nSame failure mode at `10**36`, `10**40`, and `10**100` (all parametrized in my probe; all three exhibit the same IndexError).\n\n## Why it matters\n\nLibrary users who wrap calls in `try: ... except NumOutOfRangeError` (which is the documented contract) will not catch `IndexError`. Their code will crash unexpectedly when given a number above the supported range.\n\n## Suggested fix\n\nEither expand the `mill` table to cover larger magnitudes (probably impractical past a point), or guard `mill[mindex]` in `tenfn` with a magnitude-bounds check that raises `NumOutOfRangeError` when the magnitude would exceed `len(mill) - 1`.\n\nHappy to send a PR if helpful. Thanks for the library.",
+   "url": "https://github.com/jaraco/inflect/issues/242",
+   "base": "646bec1e4a7c1bdfe03db866f7ae3bf0d0dc5d7b",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.57,
+   "kind": "files",
+   "files": [
+    {
+     "path": "inflect/__init__.py",
+     "lines": 4001
+    }
+   ]
+  },
+  {
+   "t": 5.89,
+   "kind": "sealed"
+  },
+  {
+   "t": 10.39,
+   "kind": "baseline",
+   "passed": 245,
+   "failed": 0
+  },
+  {
+   "t": 10.47,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 10.47,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 68.62,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "NumOutOfRangeError",
+    "path": ""
+   },
+   "thought": ""
+  },
+  {
+   "t": 68.66,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "inflect/__init__.py:48: NumOutOfRangeError\ninflect/__init__.py:90:class NumOutOfRangeError(Exception):\ninflect/__init__.py:3678:            raise NumOutOfRangeError\ntests/test_pwd.py:9:    NumOutOfRangeError,\ntests/test_pwd.py:947:        with pytest.raises(NumOutOfRangeError):\n"
+  },
+  {
+   "t": 80.63,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "path": "inflect/__init__.py",
+    "start": 3670,
+    "end": 3710
+   },
+   "thought": ""
+  },
+  {
+   "t": 80.67,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "inflect/__init__.py, lines 3670 to 3710 of 4001\n 3670              except KeyError:\n 3671                  post = nth[n % 10]\n 3672              return f\"{num}{post}\"\n 3673          else:\n 3674              return self._sub_ord(num)\n 3675  \n 3676      def millfn(self, ind: int = 0) -> str:\n 3677          if ind > len(mill) - 1:\n 3678              raise NumOutOfRangeError\n 3679          return mill[ind]\n 3680  \n 3681      def unitfn(self, units: int, mindex: int = 0) -> str:\n 3682          return f\"{unit[units]}{self.millfn(mindex)}\"\n 3683  \n 3684      def tenfn(self, tens, units, mindex=0) -> str:\n 3685          if tens != 1:\n 3686              tens_part = ten[tens]\n 3687              if tens and units:\n 3688                  hyphen = \"-\"\n 3689              else:\n 3690                  hyphen = \"\"\n 3691              unit_part = unit[units]\n 3692              mill_part = self.millfn(mindex)\n 3693              return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n 3694          return f\"{teen[units]}{mill[mindex]}\"\n 3695  \n 3696      def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n 3697          if hundreds:\n 3698              andword = f\" {self._number_args['andword']} \" if tens or units else \"\"\n 3699              # use unit not unitfn as simpler\n 3700              return (\n 3701                  f\"{unit[hundreds]} hundred{andword}\"\n 3702                  f\"{self.tenfn(tens, units)}{self.millfn(mindex)}, \"\n 3703              )\n 3704          if tens or units:\n 3705              return f\"{self.tenfn(tens, units)}{self.millfn(mindex)}, \"\n 3706        "
+  },
+  {
+   "t": 161.82,
+   "kind": "tool",
+   "step": 3,
+   "tool": "read_file",
+   "args": {
+    "path": "inflect/__init__.py",
+    "start": 3688,
+    "end": 3700
+   },
+   "thought": ""
+  },
+  {
+   "t": 161.87,
+   "kind": "result",
+   "step": 3,
+   "tool": "read_file",
+   "ok": true,
+   "text": "inflect/__init__.py, lines 3688 to 3700 of 4001\n 3688                  hyphen = \"-\"\n 3689              else:\n 3690                  hyphen = \"\"\n 3691              unit_part = unit[units]\n 3692              mill_part = self.millfn(mindex)\n 3693              return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n 3694          return f\"{teen[units]}{mill[mindex]}\"\n 3695  \n 3696      def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n 3697          if hundreds:\n 3698              andword = f\" {self._number_args['andword']} \" if tens or units else \"\"\n 3699              # use unit not unitfn as simpler\n 3700              return ("
+  },
+  {
+   "t": 192.24,
+   "kind": "tool",
+   "step": 4,
+   "tool": "run_python",
+   "args": {
+    "code": "import inflect\np=inflect.engine()\nprint('running...')\ntry:\n    p.number_to_words(10**40)\nexcept Exception as e:\n    print(type(e).__name__, e)\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 193.62,
+   "kind": "result",
+   "step": 4,
+   "tool": "run_python",
+   "ok": true,
+   "text": "exit code 0\nrunning...\nIndexError list index out of range\n"
+  },
+  {
+   "t": 211.94,
+   "kind": "tool",
+   "step": 5,
+   "tool": "search",
+   "args": {
+    "query": "NumOutOfRangeError",
+    "path": "inflect/__init__.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 211.98,
+   "kind": "result",
+   "step": 5,
+   "tool": "search",
+   "ok": true,
+   "text": "inflect/__init__.py:48: NumOutOfRangeError\ninflect/__init__.py:90:class NumOutOfRangeError(Exception):\ninflect/__init__.py:3678:            raise NumOutOfRangeError\n"
+  },
+  {
+   "t": 229.53,
+   "kind": "tool",
+   "step": 6,
+   "tool": "search",
+   "args": {
+    "query": "def number_to_words",
+    "path": "inflect/__init__.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 229.58,
+   "kind": "result",
+   "step": 6,
+   "tool": "search",
+   "ok": true,
+   "text": "inflect/__init__.py:3823:    def number_to_words(  # noqa: C901\n"
+  },
+  {
+   "t": 273.86,
+   "kind": "tool",
+   "step": 7,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom inflect import engine, NumOutOfRangeError\n\n# Test that number_to_words raises NumOutOfRangeError for huge numbers\n@pytest.mark.parametrize(\"n\", [10**36, 10**40, 10**100])\ndef test_number_to_words_out_of_range(n):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(n)\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 276.86,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "IndexError: list index out of range\ntest_goldseam_repro.py:9: in test_number_to_words_out_of_range\n    p.number_to_words(n)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+   "code": "import pytest\nfrom inflect import engine, NumOutOfRangeError\n\n# Test that number_to_words raises NumOutOfRangeError for huge numbers\n@pytest.mark.parametrize(\"n\", [10**36, 10**40, 10**100])\ndef test_number_to_words_out_of_range(n):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(n)\n"
+  },
+  {
+   "t": 276.86,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 443.12,
+   "kind": "tool",
+   "step": 8,
+   "tool": "edit_file",
+   "args": {
+    "path": "inflect/__init__.py",
+    "old": "return f\"{teen[units]}{mill[mindex]}\"",
+    "new": "return f\"{teen[units]}{self.millfn(mindex)}\""
+   },
+   "thought": ""
+  },
+  {
+   "t": 443.39,
+   "kind": "edit",
+   "path": "inflect/__init__.py",
+   "diff": "--- inflect/__init__.py\n+++ inflect/__init__.py\n@@ -3692,5 +3692,5 @@\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n"
+  },
+  {
+   "t": 443.39,
+   "kind": "result",
+   "step": 8,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- inflect/__init__.py\n+++ inflect/__init__.py\n@@ -3692,5 +3692,5 @@\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 458.37,
+   "kind": "tool",
+   "step": 9,
+   "tool": "check_fix",
+   "args": {},
+   "thought": ""
+  },
+  {
+   "t": 462.0,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": true,
+   "reason": "The reproduction passes and all 245 earlier passing tests still pass.",
+   "detail": ""
+  },
+  {
+   "t": 462.04,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "verified",
+   "reason": "The bug was reproduced, and the fix passes every check."
+  },
+  {
+   "t": 462.11,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 462.11,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 469.74,
+   "kind": "tool",
+   "step": 1,
+   "tool": "read_file",
+   "args": {
+    "path": "inflect/__init__.py",
+    "start": 3680,
+    "end": 3710
+   },
+   "thought": ""
+  },
+  {
+   "t": 469.78,
+   "kind": "result",
+   "step": 1,
+   "tool": "read_file",
+   "ok": true,
+   "text": "inflect/__init__.py, lines 3680 to 3710 of 4001\n 3680  \n 3681      def unitfn(self, units: int, mindex: int = 0) -> str:\n 3682          return f\"{unit[units]}{self.millfn(mindex)}\"\n 3683  \n 3684      def tenfn(self, tens, units, mindex=0) -> str:\n 3685          if tens != 1:\n 3686              tens_part = ten[tens]\n 3687              if tens and units:\n 3688                  hyphen = \"-\"\n 3689              else:\n 3690                  hyphen = \"\"\n 3691              unit_part = unit[units]\n 3692              mill_part = self.millfn(mindex)\n 3693              return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n 3694          return f\"{teen[units]}{mill[mindex]}\"\n 3695  \n 3696      def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n 3697          if hundreds:\n 3698              andword = f\" {self._number_args['andword']} \" if tens or units else \"\"\n 3699              # use unit not unitfn as simpler\n 3700              return (\n 3701                  f\"{unit[hundreds]} hundred{andword}\"\n 3702                  f\"{self.tenfn(tens, units)}{self.millfn(mindex)}, \"\n 3703              )\n 3704          if tens or units:\n 3705              return f\"{self.tenfn(tens, units)}{self.millfn(mindex)}, \"\n 3706          return \"\"\n 3707  \n 3708      def group1sub(self, mo: Match) -> str:\n 3709          units = int(mo.group(1))\n 3710          if units == 1:"
+  },
+  {
+   "t": 500.23,
+   "kind": "tool",
+   "step": 2,
+   "tool": "search",
+   "args": {
+    "query": "def millfn",
+    "path": "inflect/__init__.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 500.27,
+   "kind": "result",
+   "step": 2,
+   "tool": "search",
+   "ok": true,
+   "text": "inflect/__init__.py:3676:    def millfn(self, ind: int = 0) -> str:\n"
+  },
+  {
+   "t": 508.75,
+   "kind": "tool",
+   "step": 3,
+   "tool": "read_file",
+   "args": {
+    "path": "inflect/__init__.py",
+    "start": 3670,
+    "end": 3690
+   },
+   "thought": ""
+  },
+  {
+   "t": 508.79,
+   "kind": "result",
+   "step": 3,
+   "tool": "read_file",
+   "ok": true,
+   "text": "inflect/__init__.py, lines 3670 to 3690 of 4001\n 3670              except KeyError:\n 3671                  post = nth[n % 10]\n 3672              return f\"{num}{post}\"\n 3673          else:\n 3674              return self._sub_ord(num)\n 3675  \n 3676      def millfn(self, ind: int = 0) -> str:\n 3677          if ind > len(mill) - 1:\n 3678              raise NumOutOfRangeError\n 3679          return mill[ind]\n 3680  \n 3681      def unitfn(self, units: int, mindex: int = 0) -> str:\n 3682          return f\"{unit[units]}{self.millfn(mindex)}\"\n 3683  \n 3684      def tenfn(self, tens, units, mindex=0) -> str:\n 3685          if tens != 1:\n 3686              tens_part = ten[tens]\n 3687              if tens and units:\n 3688                  hyphen = \"-\"\n 3689              else:\n 3690                  hyphen = \"\""
+  },
+  {
+   "t": 551.16,
+   "kind": "tool",
+   "step": 4,
+   "tool": "search",
+   "args": {
+    "query": "class NumOutOfRangeError",
+    "path": "inflect"
+   },
+   "thought": ""
+  },
+  {
+   "t": 551.2,
+   "kind": "result",
+   "step": 4,
+   "tool": "search",
+   "ok": true,
+   "text": "inflect/__init__.py:90:class NumOutOfRangeError(Exception):\n"
+  },
+  {
+   "t": 559.52,
+   "kind": "tool",
+   "step": 5,
+   "tool": "read_file",
+   "args": {
+    "path": "inflect/__init__.py",
+    "start": 80,
+    "end": 110
+   },
+   "thought": ""
+  },
+  {
+   "t": 559.56,
+   "kind": "result",
+   "step": 5,
+   "tool": "read_file",
+   "ok": true,
+   "text": "inflect/__init__.py, lines 80 to 110 of 4001\n   80  \n   81  \n   82  class BadNumValueError(Exception):\n   83      pass\n   84  \n   85  \n   86  class BadChunkingOptionError(Exception):\n   87      pass\n   88  \n   89  \n   90  class NumOutOfRangeError(Exception):\n   91      pass\n   92  \n   93  \n   94  class BadUserDefinedPatternError(Exception):\n   95      pass\n   96  \n   97  \n   98  class BadRcFileError(Exception):\n   99      pass\n  100  \n  101  \n  102  class BadGenderError(Exception):\n  103      pass\n  104  \n  105  \n  106  def enclose(s: str) -> str:\n  107      return f\"(?:{s})\"\n  108  \n  109  \n  110  def joinstem(cutpoint: int | None = 0, words: Iterable[str] | None = None) -> str:"
+  },
+  {
+   "t": 595.36,
+   "kind": "tool",
+   "step": 6,
+   "tool": "search",
+   "args": {
+    "query": "mill =",
+    "path": "inflect/__init__.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 595.4,
+   "kind": "result",
+   "step": 6,
+   "tool": "search",
+   "ok": true,
+   "text": "inflect/__init__.py:1934:mill = [\n"
+  },
+  {
+   "t": 603.92,
+   "kind": "tool",
+   "step": 7,
+   "tool": "read_file",
+   "args": {
+    "path": "inflect/__init__.py",
+    "start": 1930,
+    "end": 1950
+   },
+   "thought": ""
+  },
+  {
+   "t": 603.96,
+   "kind": "result",
+   "step": 7,
+   "tool": "read_file",
+   "ok": true,
+   "text": "inflect/__init__.py, lines 1930 to 1950 of 4001\n 1930      \"seventy\",\n 1931      \"eighty\",\n 1932      \"ninety\",\n 1933  ]\n 1934  mill = [\n 1935      \" \",\n 1936      \" thousand\",\n 1937      \" million\",\n 1938      \" billion\",\n 1939      \" trillion\",\n 1940      \" quadrillion\",\n 1941      \" quintillion\",\n 1942      \" sextillion\",\n 1943      \" septillion\",\n 1944      \" octillion\",\n 1945      \" nonillion\",\n 1946      \" decillion\",\n 1947  ]\n 1948  \n 1949  \n 1950  # SUPPORT CLASSICAL PLURALIZATIONS"
+  },
+  {
+   "t": 624.74,
+   "kind": "tool",
+   "step": 8,
+   "tool": "search",
+   "args": {
+    "query": "def number_to_words",
+    "path": "inflect/__init__.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 624.78,
+   "kind": "result",
+   "step": 8,
+   "tool": "search",
+   "ok": true,
+   "text": "inflect/__init__.py:3823:    def number_to_words(  # noqa: C901\n"
+  },
+  {
+   "t": 672.43,
+   "kind": "tool",
+   "step": 9,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport inflect\n\np = inflect.engine()\n\n@pytest.mark.parametrize(\"n\", [10**36, 10**40, 10**100])\ndef test_number_to_words_out_of_range(n):\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(n)\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 675.36,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "IndexError: list index out of range\ntest_goldseam_repro.py:9: in test_number_to_words_out_of_range\n    p.number_to_words(n)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+   "code": "import pytest\nimport inflect\n\np = inflect.engine()\n\n@pytest.mark.parametrize(\"n\", [10**36, 10**40, 10**100])\ndef test_number_to_words_out_of_range(n):\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(n)\n"
+  },
+  {
+   "t": 675.36,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 822.91,
+   "kind": "tool",
+   "step": 10,
+   "tool": "edit_file",
+   "args": {
+    "path": "inflect/__init__.py",
+    "old": "return f\"{teen[units]}{mill[mindex]}\"",
+    "new": "return f\"{teen[units]}{self.millfn(mindex)}\""
+   },
+   "thought": ""
+  },
+  {
+   "t": 823.17,
+   "kind": "edit",
+   "path": "inflect/__init__.py",
+   "diff": "--- inflect/__init__.py\n+++ inflect/__init__.py\n@@ -3692,5 +3692,5 @@\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n"
+  },
+  {
+   "t": 823.17,
+   "kind": "result",
+   "step": 10,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- inflect/__init__.py\n+++ inflect/__init__.py\n@@ -3692,5 +3692,5 @@\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 837.94,
+   "kind": "tool",
+   "step": 11,
+   "tool": "check_fix",
+   "args": {},
+   "thought": ""
+  },
+  {
+   "t": 841.54,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": true,
+   "reason": "The reproduction passes and all 245 earlier passing tests still pass.",
+   "detail": ""
+  },
+  {
+   "t": 841.58,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "verified",
+   "reason": "The bug was reproduced, and the fix passes every check."
+  },
+  {
+   "t": 843.22,
+   "kind": "cross",
+   "patch": 2,
+   "test": 1,
+   "ok": true
+  },
+  {
+   "t": 844.85,
+   "kind": "cross",
+   "patch": 1,
+   "test": 2,
+   "ok": true
+  },
+  {
+   "t": 884.9,
+   "kind": "verdict",
+   "verdict": "verified",
+   "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+   "summary": "The bug happened because the code tried to index a pre‑built list of mill names (`mill[mindex]`) for very large numbers. When `mindex` grew beyond the list’s bounds, Python raised an `IndexError` instead of the library’s intended `NumOutOfRangeError`. The patch replaces that direct list lookup with a call to `self.millfn(mindex)`, which safely handles out‑of‑range indices by raising the correct exception.",
+   "winner": 1
+  }
+ ],
+ "case": "inflect-242"
+}

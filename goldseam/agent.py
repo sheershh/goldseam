@@ -48,7 +48,12 @@ LIST = _tool("list_files", "List tracked files.", [], path="Folder, default is t
 READ = _tool(
     "read_file", "Read up to 140 lines of a file.", ["path"], path="File path", start="First line", end="Last line"
 )
-PYTHON = _tool("run_python", "Run a short script against the installed package.", ["code"], code="Python code")
+PYTHON = _tool(
+    "run_python",
+    "Run a short script that imports the installed package. It does not run in the repository folder.",
+    ["code"],
+    code="Python code",
+)
 TEST = _tool(
     "write_test", "Submit the pytest file that shows the bug. It must fail on the current code.", ["code"],
     code="Complete test file, including imports",

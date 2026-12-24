@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { clock, conclusion, poseAt, seedOf, type Run, type RunEvent } from "@/lib/run";
 import { setPose } from "@/lib/stage";
 import { Code, Diff } from "./Code";
+import Prose from "./Prose";
 
 const SHOWN = new Set(["issue", "files", "sealed", "baseline", "tool", "gate", "edit", "attempt", "cross", "verdict"]);
 
@@ -42,9 +43,9 @@ function Detail({ e, result, body }: { e: RunEvent; result?: RunEvent; body: str
   if (e.kind === "cross") return <p>{e.ok ? "Two attempts that never saw each other agree on what fixed means here." : "The two attempts disagree about what the correct behaviour is, so neither can vouch for the other."}</p>;
   if (e.kind === "edit") return <Diff text={e.diff ?? ""} />;
   if (e.kind === "gate") return <><p>{e.reason}</p>{e.detail && !(e.ok && e.gate === "repair") && <Code text={e.detail} max={30} />}</>;
-  if (e.kind === "verdict") return <><p>{e.reason}</p>{e.summary && <p>{e.summary}</p>}</>;
+  if (e.kind === "verdict") return <><p>{e.reason}</p>{e.summary && <Prose text={e.summary} />}</>;
   const code = e.args?.code;
-  return <>{e.thought && <p>{e.thought}</p>}{code && <Code text={code} max={40} />}{result && !code && <Code text={result.text ?? ""} max={30} />}</>;
+  return <>{e.thought && <Prose text={e.thought} />}{code && <Code text={code} max={40} />}{result && !code && <Code text={result.text ?? ""} max={30} />}</>;
 }
 
 export default function Player({ run, live = false }: { run: Run; live?: boolean }) {

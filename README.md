@@ -1,5 +1,82 @@
 # Goldseam
 
-An agent that reads a GitHub issue, proves the bug exists, repairs it, and proves the repair.
+Goldseam reads a GitHub issue, writes a test that shows the bug, repairs the code, and proves the repair. If it cannot prove it, it says so.
 
-Work in progress.
+**[Watch the recorded runs](https://goldseam.vercel.app)**
+
+The site draws each run as a broken bowl. Shards are source files, the gold is the agent, and the cracks fill only when a repair holds up.
+
+## How it works
+
+1. **Prepare.** The repository is checked out in a throwaway sandbox, its dependencies are installed, and the network is cut. Its test suite is run twice to learn what already passes.
+2. **Prove the bug.** The model writes a test. It has to fail twice on the original code, because of the bug and not because the test itself is broken. No source file can be edited before this.
+3. **Repair.** The model edits the source. The new test must pass, and so must every test that passed before.
+4. **Start over.** A second attempt begins from a clean copy and is told nothing about the first. A fix counts as verified only if it also passes a test written by another attempt. If two attempts disagree, a third one runs.
+
+The model proposes tests and edits. Whether they count is decided by ordinary code in [`workspace.py`](goldseam/workspace.py) and [`jury.py`](goldseam/jury.py).
+
+## Results
+
+The benchmark is 15 real issues from public Python projects, fixed by their maintainers between August and December 2026. The model is gpt-oss-20b, an open model, running on the CPU of GitHub's free runners. Each fix is marked with the maintainers' own tests, which the agent never sees.
+
+<!-- results -->
+**6 of 10 bugs fixed**, counting only fixes that Goldseam claimed and that also pass the maintainers' hidden tests. It claimed 8 fixes, so 2 of its claims were wrong.
+
+With a single attempt and no cross-checking, the same runs give 4 fixed out of 6 claimed.
+
+5 of the 15 cases are still running and are not in these numbers.
+
+| Issue | Goldseam says | Hidden tests | Attempts | Minutes |
+|---|---|---|---|---|
+| [cachetools #440](https://github.com/tkem/cachetools/issues/440) | Fixed | Pass | 2 | 24 |
+| [dateutil #1157](https://github.com/dateutil/dateutil/issues/1157) | Not confirmed | Pass | 3 | 93 |
+| [humanize #333](https://github.com/python-humanize/humanize/issues/333) | Bug proven, no fix | – | 3 | 68 |
+| [inflect #242](https://github.com/jaraco/inflect/issues/242) | Fixed | Pass | 2 | 15 |
+| [more-itertools #1308](https://github.com/more-itertools/more-itertools/issues/1308) | Fixed | Pass | 2 | 39 |
+| [more-itertools #1358](https://github.com/more-itertools/more-itertools/issues/1358) | Fixed | Fail | 2 | 26 |
+| [prettytable #474](https://github.com/prettytable/prettytable/issues/474) | Fixed | Fail | 3 | 26 |
+| [python-dotenv #699](https://github.com/theskumar/python-dotenv/issues/699) | Fixed | Pass | 2 | 21 |
+| [soupsieve #338](https://github.com/facelessuser/soupsieve/issues/338) | Fixed | Pass | 3 | 31 |
+| [tomlkit #743](https://github.com/python-poetry/tomlkit/issues/743) | Fixed | Pass | 3 | 58 |
+<!-- /results -->
+
+How to read these numbers:
+
+- 15 cases is a small sample, and all of them are bugs whose fix touched one source file.
+- python-dotenv #699 is not a blind case. I saw an early run of it before I added cross-checking.
+- Two misses turn on details the issue does not give. The hidden test for more-itertools #1358 wants one exact error message, and the one for prettytable #474 wants a dash where the issue asks for an empty cell. Both still count as misses.
+- Agreement is not proof. On prettytable #474 one attempt matched the maintainers, and was outvoted by two that did not.
+- humanize #333 failed partly because of my edit tool. The line to change appears twice in the file, and the tool's error did not say where. That is fixed now, but the case was not run again, so the score belongs to the version at commit `1737a2d`.
+
+Every step of every run is in [`runs/`](runs), and the table above is generated from those files.
+
+## Run it
+
+You need [uv](https://docs.astral.sh/uv/), Docker, and a model behind a chat-completions endpoint that supports tool calls. The default is a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server on port 8091. A 20B model needs about 16 GB of memory.
+
+```sh
+git clone https://github.com/sheershh/goldseam && cd goldseam
+uv sync
+llama-server -hf ggml-org/gpt-oss-20b-GGUF --port 8091 -c 32768 --jinja
+uv run goldseam --sandbox docker --model gpt-oss-20b fix https://github.com/owner/repo/issues/123
+```
+
+`--provider gemini`, `groq` or `openrouter` uses a hosted model instead, with the key in `GEMINI_API_KEY`, `GROQ_API_KEY` or `OPENROUTER_API_KEY`. Only gpt-oss-20b has been benchmarked.
+
+To rerun the benchmark for free, fork the repository and start the `bench` workflow.
+
+To follow a run live in the browser, run `uv run goldseam --sandbox docker serve`, then `GOLDSEAM_API=http://127.0.0.1:8000 npm run dev` in `web/`.
+
+## Safety
+
+Issue text and repository code are untrusted. They run only inside the sandbox, which holds no secrets and has no network once dependencies are installed. Installing dependencies does run with network access. Goldseam never writes to GitHub: it prints a patch and leaves the pull request to you.
+
+## Development
+
+```sh
+uv run pytest                       # agent, gates and cross-checking, with a scripted model
+GOLDSEAM_DOCKER_TESTS=1 uv run pytest tests/test_docker.py
+cd web && npm ci && npm test && npm run dev
+```
+
+MIT licensed.

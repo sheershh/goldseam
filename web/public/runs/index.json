@@ -1,0 +1,205 @@
+{
+ "model": "gpt-oss-20b",
+ "total": 15,
+ "ran": 10,
+ "claimed": 8,
+ "solved": 6,
+ "alone": {
+  "claimed": 6,
+  "solved": 4
+ },
+ "proven": 10,
+ "featured": "cachetools-440",
+ "runs": [
+  {
+   "id": "cachetools-440",
+   "repo": "tkem/cachetools",
+   "number": 440,
+   "title": "Failed TTL expiration calculation leaves an unusable cache entry",
+   "url": "https://github.com/tkem/cachetools/issues/440",
+   "verdict": "verified",
+   "judge": {
+    "solved": true,
+    "passed": 1,
+    "needed": 1,
+    "broke": 0
+   },
+   "steps": 15,
+   "seconds": 1429.8,
+   "attempts": 2,
+   "merged": "2026-10-12",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "dateutil-1157",
+   "repo": "dateutil/dateutil",
+   "number": 1157,
+   "title": "relativedelta.relativedelta returns False when checked for inequality with None",
+   "url": "https://github.com/dateutil/dateutil/issues/1157",
+   "verdict": "unconfirmed",
+   "judge": {
+    "solved": true,
+    "passed": 2,
+    "needed": 2,
+    "broke": 0
+   },
+   "steps": 71,
+   "seconds": 5558.5,
+   "attempts": 3,
+   "merged": "2026-10-20",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "inflect-242",
+   "repo": "jaraco/inflect",
+   "number": 242,
+   "title": "number_to_words leaks IndexError instead of NumOutOfRangeError for huge inputs",
+   "url": "https://github.com/jaraco/inflect/issues/242",
+   "verdict": "verified",
+   "judge": {
+    "solved": true,
+    "passed": 2,
+    "needed": 2,
+    "broke": 0
+   },
+   "steps": 20,
+   "seconds": 884.9,
+   "attempts": 2,
+   "merged": "2026-10-20",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "more-itertools-1308",
+   "repo": "more-itertools/more-itertools",
+   "number": 1308,
+   "title": "bucket ignores a supplied validator when the callable is falsey",
+   "url": "https://github.com/more-itertools/more-itertools/issues/1308",
+   "verdict": "verified",
+   "judge": {
+    "solved": true,
+    "passed": 1,
+    "needed": 1,
+    "broke": 0
+   },
+   "steps": 15,
+   "seconds": 2353,
+   "attempts": 2,
+   "merged": "2026-10-07",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "python-dotenv-699",
+   "repo": "theskumar/python-dotenv",
+   "number": 699,
+   "title": "dotenv get exits with code 1 for empty string values",
+   "url": "https://github.com/theskumar/python-dotenv/issues/699",
+   "verdict": "verified",
+   "judge": {
+    "solved": true,
+    "passed": 1,
+    "needed": 1,
+    "broke": 0
+   },
+   "steps": 16,
+   "seconds": 1242.7,
+   "attempts": 2,
+   "merged": "2026-10-01",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "soupsieve-338",
+   "repo": "facelessuser/soupsieve",
+   "number": 338,
+   "title": "Attribute selector `i` matches Unicode case pairs",
+   "url": "https://github.com/facelessuser/soupsieve/issues/338",
+   "verdict": "verified",
+   "judge": {
+    "solved": true,
+    "passed": 12,
+    "needed": 12,
+    "broke": 0
+   },
+   "steps": 46,
+   "seconds": 1832.5,
+   "attempts": 3,
+   "merged": "2026-10-31",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "tomlkit-743",
+   "repo": "python-poetry/tomlkit",
+   "number": 743,
+   "title": "Parser accepts Unicode whitespace (VT, FF, NEL, NBSP, U+2028/2029) after numbers",
+   "url": "https://github.com/python-poetry/tomlkit/issues/743",
+   "verdict": "verified",
+   "judge": {
+    "solved": true,
+    "passed": 10,
+    "needed": 10,
+    "broke": 0
+   },
+   "steps": 59,
+   "seconds": 3454.3,
+   "attempts": 3,
+   "merged": "2026-12-21",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "humanize-333",
+   "repo": "python-humanize/humanize",
+   "number": 333,
+   "title": "naturaldelta() raises OverflowError on float('inf') instead of returning it unchanged",
+   "url": "https://github.com/python-humanize/humanize/issues/333",
+   "verdict": "reproduced",
+   "judge": {
+    "solved": false,
+    "passed": 0,
+    "needed": 2,
+    "broke": 0
+   },
+   "steps": 96,
+   "seconds": 4097.4,
+   "attempts": 3,
+   "merged": "2026-08-29",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "more-itertools-1358",
+   "repo": "more-itertools/more-itertools",
+   "number": 1358,
+   "title": "random_product consumes ignored inputs when repeat is zero",
+   "url": "https://github.com/more-itertools/more-itertools/issues/1358",
+   "verdict": "verified",
+   "judge": {
+    "solved": false,
+    "passed": 0,
+    "needed": 1,
+    "broke": 0
+   },
+   "steps": 17,
+   "seconds": 1539.2,
+   "attempts": 2,
+   "merged": "2026-12-01",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "prettytable-474",
+   "repo": "prettytable/prettytable",
+   "number": 474,
+   "title": "from_html() raises ValueError on a row with fewer cells than the header (off-by-one in padding)",
+   "url": "https://github.com/prettytable/prettytable/issues/474",
+   "verdict": "verified",
+   "judge": {
+    "solved": false,
+    "passed": 0,
+    "needed": 1,
+    "broke": 0
+   },
+   "steps": 39,
+   "seconds": 1567.8,
+   "attempts": 3,
+   "merged": "2026-10-30",
+   "model": "gpt-oss-20b"
+  }
+ ]
+}

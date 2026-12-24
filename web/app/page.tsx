@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Code, Diff } from "@/components/Code";
 import IssueForm from "@/components/IssueForm";
+import Prose from "@/components/Prose";
 import Shelf from "@/components/Shelf";
 import Story from "@/components/Story";
 import { loadIndex, loadRun } from "@/lib/data";
@@ -48,7 +49,7 @@ export default async function Home() {
 
       <section className="beat" data-scene>
         <h2>It changes as little as it can</h2>
-        <p>{run.summary}</p>
+        <Prose text={run.summary} />
         <figure><figcaption>The repair</figcaption><Diff text={run.patch} /></figure>
       </section>
 
@@ -64,7 +65,8 @@ export default async function Home() {
           <p>
             Every one is a real issue from a public Python project, picked before the agent had seen any of them. The model is {index.model}, which is open and ran
             on a free machine without a graphics card. It proved {index.proven} of the {index.ran} bugs. It claimed {index.claimed} repairs, and {index.solved} of
-            those also passed the maintainers&apos; hidden tests. The ones it could not mend are still broken.
+            those also passed the maintainers&apos; hidden tests. A single attempt would have mended {index.alone.solved}. The ones it could not mend are still broken.
+            {index.ran < index.total && ` The last ${index.total - index.ran} of the ${index.total} are still running.`}
           </p>
         </div>
         <Shelf runs={index.runs} />
@@ -75,6 +77,7 @@ export default async function Home() {
         <div className="limits-body">
           <p><strong>A passing check is strong evidence, not certainty.</strong> A test can capture only part of an issue. That is why each run is also marked against tests the agent never saw, and why the misses are on the shelf.</p>
           <p><strong>One case shaped the design.</strong> The cross-checking between attempts was added after watching an early run of python-dotenv #699. That case is still counted, but it is not a blind one.</p>
+          <p><strong>Two misses turn on words the issue never gave.</strong> For more-itertools #1358 the hidden test wants one exact error message. For prettytable #474 it wants a dash where the issue asks for an empty cell. Both still count as misses.</p>
           <p><strong>Python only, and small bugs.</strong> The benchmark is made of fixes that touched one source file. Large features and design changes are out of reach.</p>
           <p><strong>It never writes to GitHub.</strong> It gives you a patch and the test that proves it. Opening a pull request is left to a person.</p>
           <p><strong>Issue text is not trusted.</strong> Repository code runs in a throwaway sandbox with no secrets, and its network is cut before anything in the repository&apos;s tests is run.</p>

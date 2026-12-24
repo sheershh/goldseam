@@ -21,7 +21,7 @@ def test_edit_that_breaks_syntax_changes_nothing(work):
 
 
 def test_ambiguous_edit_is_refused(work):
-    with pytest.raises(ValueError, match="matches 2"):
+    with pytest.raises(ValueError, match="appears 2 times"):
         work.edit("tiny.py", "(items", "(things")
 
 
@@ -57,3 +57,8 @@ def test_indent_matching_never_guesses():
 )
 def test_test_paths(path, expected):
     assert is_test_path(path) is expected
+
+
+def test_an_ambiguous_edit_says_where_the_matches_are(work):
+    with pytest.raises(ValueError, match=r"appears 2 times in tiny.py, at lines 7, 13"):
+        work.edit("tiny.py", "return items[", "return list(items)[")

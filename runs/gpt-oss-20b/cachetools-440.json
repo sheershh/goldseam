@@ -1,0 +1,483 @@
+{
+ "issue": {
+  "repo": "tkem/cachetools",
+  "number": 440,
+  "title": "Failed TTL expiration calculation leaves an unusable cache entry",
+  "body": "**Describe the bug**\n\nOn current master (9976f1a), `TTLCache.__setitem__` inserts the value and creates its expiration link before computing `timer() + ttl`. If that expression raises, the rejected entry remains in the cache with an unset expiration. A subsequent membership check raises `TypeError` instead of reporting that the entry was not inserted.\n\nThe documented datetime/timedelta timer combination can produce this without an invalid type, for example when the expiration falls beyond datetime's range.\n\n**Expected result**\n\nAn insertion whose expiration cannot be computed should raise the original arithmetic error without adding an unusable entry.\n\n**Actual result**\n\nThe insertion raises `OverflowError`, then checking membership raises `TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'`.\n\n**Reproduction steps**\n\n```python\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\ncache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\ntry:\n    cache['overflow'] = 1\nexcept OverflowError:\n    pass\nprint('overflow' in cache)  # raises TypeError\n```\n\nI have a small fix that computes the expiration before mutating the cache, with a regression test. The full tox suite passes locally.\n",
+  "url": "https://github.com/tkem/cachetools/issues/440",
+  "base": "f4f288579dc3c8f82f62d0eaca7774303d9d3768",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-24T19:24:54+00:00",
+ "outcome": {
+  "verdict": "verified",
+  "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+  "patch": "diff --git a/src/cachetools/__init__.py b/src/cachetools/__init__.py\nindex ac02074..9c605e6 100644\n--- a/src/cachetools/__init__.py\n+++ b/src/cachetools/__init__.py\n@@ -496,6 +496,9 @@ class TTLCache(_TimedCache):\n     def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before mutating the cache to avoid leaving\n+            # unusable entries if the computation raises.\n+            expiry = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n             link = self.__getlink(key)\n@@ -503,7 +506,7 @@ class TTLCache(_TimedCache):\n             self.__links[key] = link = TTLCache._Link(key)\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expiry\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n         prev.next = root.prev = link\n",
+  "test": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n# Using timer that returns datetime.max so ttl addition overflows\n\ndef test_ttl_overflow_no_unusable_entry():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After the failed insertion, the key should not be present\n    assert 'overflow' not in cache\n",
+  "summary": "The bug was that `TTLCache.__setitem__` calculated the expiration time only after the cache entry had already been created or updated. If the underlying `Cache.__setitem__` raised an exception, the new link would remain in the cache but its `expires` field would never be set, leaving an unusable stale entry. The patch moves the expiration calculation to before the cache mutation and stores it in a local variable (`expiry`), guaranteeing that either the entry is fully initialized or it isn’t added at all.",
+  "winner": 1,
+  "attempts": [
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/src/cachetools/__init__.py b/src/cachetools/__init__.py\nindex ac02074..9c605e6 100644\n--- a/src/cachetools/__init__.py\n+++ b/src/cachetools/__init__.py\n@@ -496,6 +496,9 @@ class TTLCache(_TimedCache):\n     def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before mutating the cache to avoid leaving\n+            # unusable entries if the computation raises.\n+            expiry = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n             link = self.__getlink(key)\n@@ -503,7 +506,7 @@ class TTLCache(_TimedCache):\n             self.__links[key] = link = TTLCache._Link(key)\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expiry\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n         prev.next = root.prev = link\n",
+    "test": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n# Using timer that returns datetime.max so ttl addition overflows\n\ndef test_ttl_overflow_no_unusable_entry():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After the failed insertion, the key should not be present\n    assert 'overflow' not in cache\n",
+    "steps": 6,
+    "seconds": 489.8,
+    "n": 1,
+    "judge": {
+     "solved": true,
+     "passed": 1,
+     "needed": 1,
+     "broke": 0
+    }
+   },
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/src/cachetools/__init__.py b/src/cachetools/__init__.py\nindex ac02074..ab83e0a 100644\n--- a/src/cachetools/__init__.py\n+++ b/src/cachetools/__init__.py\n@@ -496,6 +496,9 @@ class TTLCache(_TimedCache):\n     def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before inserting the item to avoid\n+            # leaving an unusable entry if the computation fails.\n+            expires = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n             link = self.__getlink(key)\n@@ -503,7 +506,7 @@ class TTLCache(_TimedCache):\n             self.__links[key] = link = TTLCache._Link(key)\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expires\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n         prev.next = root.prev = link\n",
+    "test": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n# This test demonstrates a bug where an insertion that cannot compute\n# its expiration still leaves an unusable entry in the cache.\n# After the buggy code runs, attempting to check membership for the\n# key raises a TypeError because the expiration value is None.\n# The correct behaviour is that the key is simply not present.\n\ndef test_ttl_cache_overflow():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    try:\n        cache['overflow'] = 1\n    except OverflowError:\n        pass\n    # The key should not be in the cache; membership should be False.\n    assert 'overflow' not in cache\n",
+    "steps": 9,
+    "seconds": 871.5,
+    "n": 2,
+    "judge": {
+     "solved": true,
+     "passed": 1,
+     "needed": 1,
+     "broke": 0
+    }
+   }
+  ],
+  "steps": 15,
+  "seconds": 1429.8,
+  "tokens_in": 37337,
+  "tokens_out": 5041,
+  "baseline_passed": 346
+ },
+ "judge": {
+  "solved": true,
+  "passed": 1,
+  "needed": 1,
+  "broke": 0
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "tkem/cachetools",
+   "number": 440,
+   "title": "Failed TTL expiration calculation leaves an unusable cache entry",
+   "body": "**Describe the bug**\n\nOn current master (9976f1a), `TTLCache.__setitem__` inserts the value and creates its expiration link before computing `timer() + ttl`. If that expression raises, the rejected entry remains in the cache with an unset expiration. A subsequent membership check raises `TypeError` instead of reporting that the entry was not inserted.\n\nThe documented datetime/timedelta timer combination can produce this without an invalid type, for example when the expiration falls beyond datetime's range.\n\n**Expected result**\n\nAn insertion whose expiration cannot be computed should raise the original arithmetic error without adding an unusable entry.\n\n**Actual result**\n\nThe insertion raises `OverflowError`, then checking membership raises `TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'`.\n\n**Reproduction steps**\n\n```python\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\ncache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\ntry:\n    cache['overflow'] = 1\nexcept OverflowError:\n    pass\nprint('overflow' in cache)  # raises TypeError\n```\n\nI have a small fix that computes the expiration before mutating the cache, with a regression test. The full tox suite passes locally.\n",
+   "url": "https://github.com/tkem/cachetools/issues/440",
+   "base": "f4f288579dc3c8f82f62d0eaca7774303d9d3768",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.28,
+   "kind": "files",
+   "files": [
+    {
+     "path": "src/cachetools/__init__.py",
+     "lines": 790
+    },
+    {
+     "path": "src/cachetools/_cachedmethod.py",
+     "lines": 441
+    },
+    {
+     "path": "src/cachetools/_cached.py",
+     "lines": 269
+    },
+    {
+     "path": "src/cachetools/func.py",
+     "lines": 102
+    },
+    {
+     "path": "src/cachetools/keys.py",
+     "lines": 66
+    }
+   ]
+  },
+  {
+   "t": 3.32,
+   "kind": "sealed"
+  },
+  {
+   "t": 12.53,
+   "kind": "baseline",
+   "passed": 346,
+   "failed": 0
+  },
+  {
+   "t": 12.63,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 12.63,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 71.32,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "class TTLCache",
+    "path": "src/cachetools"
+   },
+   "thought": ""
+  },
+  {
+   "t": 71.4,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "src/cachetools/__init__.py:450:class TTLCache(_TimedCache):\nsrc/cachetools/__init__.pyi:94:class TTLCache(_TimedCache[_KT, _VT, _TT]):\n"
+  },
+  {
+   "t": 81.59,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "path": "src/cachetools/__init__.py",
+    "start": 430,
+    "end": 520
+   },
+   "thought": ""
+  },
+  {
+   "t": 81.66,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/cachetools/__init__.py, lines 430 to 520 of 790\n  430              return Cache.get(self, *args, **kwargs)\n  431  \n  432      def pop(self, *args, **kwargs):\n  433          with self.__timer:\n  434              return Cache.pop(self, *args, **kwargs)\n  435  \n  436      def setdefault(self, *args, **kwargs):\n  437          with self.__timer:\n  438              return Cache.setdefault(self, *args, **kwargs)\n  439  \n  440      def clear(self):\n  441          # Subclasses must override to also reset their own time-tracking\n  442          # structures; we do not call expire() here since clear() should\n  443          # be O(1) regardless of cache contents.\n  444          Cache.clear(self)\n  445  \n  446      def expire(self, time=None):  # pragma: no cover\n  447          raise NotImplementedError\n  448  \n  449  \n  450  class TTLCache(_TimedCache):\n  451      \"\"\"LRU Cache implementation with per-item time-to-live (TTL) value.\"\"\"\n  452  \n  453      class _Link:\n  454          __slots__ = (\"expires\", \"key\", \"next\", \"prev\")\n  455  \n  456          def __init__(self, key=None, expires=None):\n  457              self.key = key\n  458              self.expires = expires\n  459  \n  460          def __reduce__(self):\n  461              return TTLCache._Link, (self.key, self.expires)\n  462  \n  463          def unlink(self):\n  464              next = self.next\n  465              prev = self.prev\n  466              prev.next = next\n  467              next.prev = prev\n  468  \n  469      def __init__(self, maxsize, ttl, timer=time.monotonic, getsizeof=None):\n  470          _TimedCache.__init__("
+  },
+  {
+   "t": 183.95,
+   "kind": "tool",
+   "step": 3,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n# Using timer that returns datetime.max so ttl addition overflows\n\ndef test_ttl_overflow_no_unusable_entry():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After the failed insertion, the key should not be present\n    assert 'overflow' not in cache\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 184.75,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:12: in test_ttl_overflow_no_unusable_entry\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+   "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n# Using timer that returns datetime.max so ttl addition overflows\n\ndef test_ttl_overflow_no_unusable_entry():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After the failed insertion, the key should not be present\n    assert 'overflow' not in cache\n"
+  },
+  {
+   "t": 184.75,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 342.5,
+   "kind": "tool",
+   "step": 4,
+   "tool": "search",
+   "args": {
+    "query": "_TimedCache",
+    "path": "src/cachetools"
+   },
+   "thought": ""
+  },
+  {
+   "t": 342.55,
+   "kind": "result",
+   "step": 4,
+   "tool": "search",
+   "ok": true,
+   "text": "src/cachetools/__init__.py:372:class _TimedCache(Cache):\nsrc/cachetools/__init__.py:398:            return _TimedCache._Timer, (self.__timer,)\nsrc/cachetools/__init__.py:405:        self.__timer = _TimedCache._Timer(timer)\nsrc/cachetools/__init__.py:450:class TTLCache(_TimedCache):\nsrc/cachetools/__init__.py:470:        _TimedCache.__init__(self, maxsize, timer, getsizeof)\nsrc/cachetools/__init__.py:580:        _TimedCache.clear(self)\nsrc/cachetools/__init__.py:591:class TLRUCache(_TimedCache):\nsrc/cachetools/__init__.py:609:        _TimedCache.__init__(self, maxsize, timer, getsizeof)\nsrc/cachetools/__init__.py:712:        _TimedCache.clear(self)\nsrc/cachetools/__init__.pyi:76:class _TimedCache(Cache[_KT, _VT], Generic[_KT, _VT, _TT]):\nsrc/cachetools/__init__.pyi:94:class TTLCache(_TimedCache[_KT, _VT, _TT]):\nsrc/cachetools/__init__.pyi:115:class TLRUCache(_TimedCache[_KT, _VT, _TT]):\n"
+  },
+  {
+   "t": 469.19,
+   "kind": "tool",
+   "step": 5,
+   "tool": "edit_file",
+   "args": {
+    "path": "src/cachetools/__init__.py",
+    "old": "        with self.timer as time:\n            self.expire(time)\n            cache_setitem(self, key, value)\n        try:\n            link = self.__getlink(key)\n        except KeyError:\n            self.__links[key] = link = TTLCache._Link(key)\n        else:\n            link.unlink()\n        link.expires = time + self.__ttl\n        link.next = root = self.__root\n        link.prev = prev = root.prev\n        prev.next = root.prev = link",
+    "new": "        with self.timer as time:\n            self.expire(time)\n            # Compute expiration before mutating the cache to avoid leaving\n            # unusable entries if the computation raises.\n            expiry = time + self.__ttl\n            cache_setitem(self, key, value)\n        try:\n            link = self.__getlink(key)\n        except KeyError:\n            self.__links[key] = link = TTLCache._Link(key)\n        else:\n            link.unlink()\n        link.expires = expiry\n        link.next = root = self.__root\n        link.prev = prev = root.prev\n        prev.next = root.prev = link"
+   },
+   "thought": ""
+  },
+  {
+   "t": 469.4,
+   "kind": "edit",
+   "path": "src/cachetools/__init__.py",
+   "diff": "--- src/cachetools/__init__.py\n+++ src/cachetools/__init__.py\n@@ -497,4 +497,7 @@\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before mutating the cache to avoid leaving\n+            # unusable entries if the computation raises.\n+            expiry = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n@@ -504,5 +507,5 @@\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expiry\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n"
+  },
+  {
+   "t": 469.4,
+   "kind": "result",
+   "step": 5,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- src/cachetools/__init__.py\n+++ src/cachetools/__init__.py\n@@ -497,4 +497,7 @@\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before mutating the cache to avoid leaving\n+            # unusable entries if the computation raises.\n+            expiry = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n@@ -504,5 +507,5 @@\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expiry\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 497.42,
+   "kind": "tool",
+   "step": 6,
+   "tool": "check_fix",
+   "args": {},
+   "thought": ""
+  },
+  {
+   "t": 502.38,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": true,
+   "reason": "The reproduction passes and all 346 earlier passing tests still pass.",
+   "detail": ""
+  },
+  {
+   "t": 502.43,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "verified",
+   "reason": "The bug was reproduced, and the fix passes every check."
+  },
+  {
+   "t": 502.53,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 502.53,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 508.74,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "class TTLCache",
+    "path": "src/cachetools"
+   },
+   "thought": ""
+  },
+  {
+   "t": 508.79,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "src/cachetools/__init__.py:450:class TTLCache(_TimedCache):\nsrc/cachetools/__init__.pyi:94:class TTLCache(_TimedCache[_KT, _VT, _TT]):\n"
+  },
+  {
+   "t": 517.61,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "path": "src/cachetools/__init__.py",
+    "start": 440,
+    "end": 520
+   },
+   "thought": ""
+  },
+  {
+   "t": 517.66,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/cachetools/__init__.py, lines 440 to 520 of 790\n  440      def clear(self):\n  441          # Subclasses must override to also reset their own time-tracking\n  442          # structures; we do not call expire() here since clear() should\n  443          # be O(1) regardless of cache contents.\n  444          Cache.clear(self)\n  445  \n  446      def expire(self, time=None):  # pragma: no cover\n  447          raise NotImplementedError\n  448  \n  449  \n  450  class TTLCache(_TimedCache):\n  451      \"\"\"LRU Cache implementation with per-item time-to-live (TTL) value.\"\"\"\n  452  \n  453      class _Link:\n  454          __slots__ = (\"expires\", \"key\", \"next\", \"prev\")\n  455  \n  456          def __init__(self, key=None, expires=None):\n  457              self.key = key\n  458              self.expires = expires\n  459  \n  460          def __reduce__(self):\n  461              return TTLCache._Link, (self.key, self.expires)\n  462  \n  463          def unlink(self):\n  464              next = self.next\n  465              prev = self.prev\n  466              prev.next = next\n  467              next.prev = prev\n  468  \n  469      def __init__(self, maxsize, ttl, timer=time.monotonic, getsizeof=None):\n  470          _TimedCache.__init__(self, maxsize, timer, getsizeof)\n  471          self.__root = root = TTLCache._Link()\n  472          root.prev = root.next = root\n  473          self.__links = collections.OrderedDict()\n  474          self.__ttl = ttl\n  475  \n  476      def __contains__(self, key):\n  477          try:\n  478              link = self.__links[key]  # no reordering\n  479          except "
+  },
+  {
+   "t": 582.64,
+   "kind": "tool",
+   "step": 3,
+   "tool": "search",
+   "args": {
+    "query": "class _TimedCache",
+    "path": "src/cachetools"
+   },
+   "thought": ""
+  },
+  {
+   "t": 582.7,
+   "kind": "result",
+   "step": 3,
+   "tool": "search",
+   "ok": true,
+   "text": "src/cachetools/__init__.py:372:class _TimedCache(Cache):\nsrc/cachetools/__init__.pyi:76:class _TimedCache(Cache[_KT, _VT], Generic[_KT, _VT, _TT]):\n"
+  },
+  {
+   "t": 615.83,
+   "kind": "tool",
+   "step": 4,
+   "tool": "read_file",
+   "args": {
+    "path": "src/cachetools/__init__.py",
+    "start": 350,
+    "end": 430
+   },
+   "thought": ""
+  },
+  {
+   "t": 615.88,
+   "kind": "result",
+   "step": 4,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/cachetools/__init__.py, lines 350 to 430 of 790\n  350          cache_delitem(self, key)\n  351          index = self.__index.pop(key)\n  352          if index != len(self.__keys) - 1:\n  353              last = self.__keys[-1]\n  354              self.__keys[index] = last\n  355              self.__index[last] = index\n  356          self.__keys.pop()\n  357  \n  358      def popitem(self):\n  359          \"\"\"Remove and return a random `(key, value)` pair.\"\"\"\n  360          keys = self.__keys\n  361          if not keys:\n  362              raise KeyError(\"%s is empty\" % type(self).__name__) from None\n  363          key = self.__choice(keys)\n  364          return (key, self.pop(key))\n  365  \n  366      def clear(self):\n  367          Cache.clear(self)\n  368          self.__index.clear()\n  369          del self.__keys[:]\n  370  \n  371  \n  372  class _TimedCache(Cache):\n  373      \"\"\"Base class for time aware cache implementations.\"\"\"\n  374  \n  375      class _Timer:\n  376          def __init__(self, timer):\n  377              self.__timer = timer\n  378              self.__nesting = 0\n  379  \n  380          def __call__(self):\n  381              if self.__nesting == 0:\n  382                  return self.__timer()\n  383              else:\n  384                  return self.__time\n  385  \n  386          def __enter__(self):\n  387              if self.__nesting == 0:\n  388                  self.__time = time = self.__timer()\n  389              else:\n  390                  time = self.__time\n  391              self.__nesting += 1\n  392              return time\n  393  \n  394          def"
+  },
+  {
+   "t": 767.18,
+   "kind": "tool",
+   "step": 5,
+   "tool": "search",
+   "args": {
+    "query": "__setitem__",
+    "path": "src/cachetools/__init__.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 767.23,
+   "kind": "result",
+   "step": 5,
+   "tool": "search",
+   "ok": true,
+   "text": "src/cachetools/__init__.py:35:    def __setitem__(self, _key, _value):\nsrc/cachetools/__init__.py:77:    def __setitem__(self, key, value):\nsrc/cachetools/__init__.py:178:    def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\nsrc/cachetools/__init__.py:231:    def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\nsrc/cachetools/__init__.py:300:    def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\nsrc/cachetools/__init__.py:343:    def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\nsrc/cachetools/__init__.py:496:    def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\nsrc/cachetools/__init__.py:634:    def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n"
+  },
+  {
+   "t": 980.34,
+   "kind": "tool",
+   "step": 6,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n# This test demonstrates a bug where an insertion that cannot compute\n# its expiration still leaves an unusable entry in the cache.\n# After the buggy code runs, attempting to check membership for the\n# key raises a TypeError because the expiration value is None.\n# The correct behaviour is that the key is simply not present.\n\ndef test_ttl_cache_overflow():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    try:\n        cache['overflow'] = 1\n    except OverflowError:\n        pass\n    # The key should not be in the cache; membership should be False.\n    assert 'overflow' n …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 981.14,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:18: in test_ttl_cache_overflow\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+   "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n# This test demonstrates a bug where an insertion that cannot compute\n# its expiration still leaves an unusable entry in the cache.\n# After the buggy code runs, attempting to check membership for the\n# key raises a TypeError because the expiration value is None.\n# The correct behaviour is that the key is simply not present.\n\ndef test_ttl_cache_overflow():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    try:\n        cache['overflow'] = 1\n    except OverflowError:\n        pass\n    # The key should not be in the cache; membership should be False.\n    assert 'overflow' not in cache\n"
+  },
+  {
+   "t": 981.14,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 1213.71,
+   "kind": "tool",
+   "step": 7,
+   "tool": "read_file",
+   "args": {
+    "path": "src/cachetools/__init__.py",
+    "start": 490,
+    "end": 510
+   },
+   "thought": ""
+  },
+  {
+   "t": 1213.76,
+   "kind": "result",
+   "step": 7,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/cachetools/__init__.py, lines 490 to 510 of 790\n  490              expired = not (self.timer() < link.expires)\n  491          if expired:\n  492              return self.__missing__(key)\n  493          else:\n  494              return cache_getitem(self, key)\n  495  \n  496      def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n  497          with self.timer as time:\n  498              self.expire(time)\n  499              cache_setitem(self, key, value)\n  500          try:\n  501              link = self.__getlink(key)\n  502          except KeyError:\n  503              self.__links[key] = link = TTLCache._Link(key)\n  504          else:\n  505              link.unlink()\n  506          link.expires = time + self.__ttl\n  507          link.next = root = self.__root\n  508          link.prev = prev = root.prev\n  509          prev.next = root.prev = link\n  510  "
+  },
+  {
+   "t": 1337.34,
+   "kind": "tool",
+   "step": 8,
+   "tool": "edit_file",
+   "args": {
+    "path": "src/cachetools/__init__.py",
+    "old": "      def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n          with self.timer as time:\n              self.expire(time)\n              cache_setitem(self, key, value)\n          try:\n              link = self.__getlink(key)\n          except KeyError:\n              self.__links[key] = link = TTLCache._Link(key)\n          else:\n              link.unlink()\n          link.expires = time + self.__ttl\n          link.next = root = self.__root\n          link.prev = prev = root.prev\n          prev.next = root.prev = link",
+    "new": "      def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n          with self.timer as time:\n              self.expire(time)\n              # Compute expiration before inserting the item to avoid\n              # leaving an unusable entry if the computation fails.\n              expires = time + self.__ttl\n              cache_setitem(self, key, value)\n          try:\n              link = self.__getlink(key)\n          except KeyError:\n              self.__links[key] = link = TTLCache._Link(key)\n          else:\n              link.unlink()\n          link.expires = expires\n          link.next = root = self.__root\n          link.prev = prev = root.prev\n          prev.next = root.prev  …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 1337.56,
+   "kind": "edit",
+   "path": "src/cachetools/__init__.py",
+   "diff": "--- src/cachetools/__init__.py\n+++ src/cachetools/__init__.py\n@@ -497,4 +497,7 @@\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before inserting the item to avoid\n+            # leaving an unusable entry if the computation fails.\n+            expires = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n@@ -504,5 +507,5 @@\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expires\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n"
+  },
+  {
+   "t": 1337.56,
+   "kind": "result",
+   "step": 8,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- src/cachetools/__init__.py\n+++ src/cachetools/__init__.py\n@@ -497,4 +497,7 @@\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before inserting the item to avoid\n+            # leaving an unusable entry if the computation fails.\n+            expires = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n@@ -504,5 +507,5 @@\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expires\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 1369.13,
+   "kind": "tool",
+   "step": 9,
+   "tool": "check_fix",
+   "args": {},
+   "thought": ""
+  },
+  {
+   "t": 1374.02,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": true,
+   "reason": "The reproduction passes and all 346 earlier passing tests still pass.",
+   "detail": ""
+  },
+  {
+   "t": 1374.07,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "verified",
+   "reason": "The bug was reproduced, and the fix passes every check."
+  },
+  {
+   "t": 1374.77,
+   "kind": "cross",
+   "patch": 2,
+   "test": 1,
+   "ok": true
+  },
+  {
+   "t": 1375.46,
+   "kind": "cross",
+   "patch": 1,
+   "test": 2,
+   "ok": true
+  },
+  {
+   "t": 1429.76,
+   "kind": "verdict",
+   "verdict": "verified",
+   "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+   "summary": "The bug was that `TTLCache.__setitem__` calculated the expiration time only after the cache entry had already been created or updated. If the underlying `Cache.__setitem__` raised an exception, the new link would remain in the cache but its `expires` field would never be set, leaving an unusable stale entry. The patch moves the expiration calculation to before the cache mutation and stores it in a local variable (`expiry`), guaranteeing that either the entry is fully initialized or it isn’t added at all.",
+   "winner": 1
+  }
+ ],
+ "case": "cachetools-440"
+}
