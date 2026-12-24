@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -53,8 +54,18 @@ def main(argv: list[str] | None = None) -> int:
     bench = sub.add_parser("bench", help="Run benchmark cases and score them with the hidden tests")
     bench.add_argument("case", nargs="+", help="Case ids, or 'all'")
     bench.add_argument("--out", type=Path, default=Path("runs"))
+    serve = sub.add_parser("serve", help="Stream live runs to the website on this machine")
+    serve.add_argument("--port", type=int, default=8000)
     a = parser.parse_args(argv)
     limits = Limits(steps=a.steps, seconds=int(a.minutes * 60))
+    if a.cmd == "serve":
+        import uvicorn
+
+        os.environ.update(GOLDSEAM_PROVIDER=a.provider, GOLDSEAM_SANDBOX=a.sandbox)
+        if a.model:
+            os.environ["GOLDSEAM_MODEL"] = a.model
+        uvicorn.run("goldseam.server:app", host="127.0.0.1", port=a.port)
+        return 0
     try:
         if a.cmd == "fix":
             run = repair(fetch_issue(a.url, a.base), LLM(a.provider, a.model), a.sandbox, limits, show)

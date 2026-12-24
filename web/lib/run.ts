@@ -1,0 +1,68 @@
+import { hash } from "./fracture";
+import type { Pose } from "./stage";
+
+export type Verdict = "verified" | "reproduced" | "unproven" | "error";
+export type RunEvent = { t: number; kind: string } & Partial<{
+  stage: string; step: number; tool: string; args: Record<string, string>; thought: string; ok: boolean; text: string;
+  gate: "reproduction" | "repair"; reason: string; detail: string; code: string; path: string; diff: string;
+  passed: number; failed: number; files: { path: string; lines: number }[]; verdict: Verdict; summary: string;
+}>;
+export type Judge = { solved: boolean; passed: number; needed: number; broke: number } | null;
+export type Summary = {
+  id: string; repo: string; number: number; title: string; url: string; verdict: Verdict; judge: Judge;
+  steps: number; seconds: number; merged: string | null; model: string;
+};
+export type Run = Summary & {
+  body: string; reason: string; patch: string; test: string; summary: string; baseline: number; tokens: number;
+  maintainerDiff: string | null; fixPr: number | null; events: RunEvent[];
+};
+
+export const seedOf = (id: string) => hash(id);
+
+/** What a visitor should conclude. A fix that fails the maintainers' tests is never called mended. */
+export function conclusion(r: Pick<Summary, "verdict" | "judge">) {
+  if (r.verdict === "verified" && r.judge?.solved !== false) return { mended: true, label: "Mended" };
+  if (r.verdict === "verified") return { mended: false, label: "Passed its own checks, failed the maintainers' tests" };
+  if (r.verdict === "reproduced") return { mended: false, label: "Bug proven, not fixed" };
+  if (r.verdict === "unproven") return { mended: false, label: "Bug not reproduced" };
+  return { mended: false, label: "Stopped by an error" };
+}
+
+const SHARDS = 26;
+/** Bigger files get bigger shards. Files past the last shard share them. */
+export const shardOf = (files: { path: string }[], path: string) => {
+  const i = files.findIndex((f) => f.path === path || path.endsWith(`/${f.path}`));
+  return i < 0 ? null : i % SHARDS;
+};
+
+/** Works out the bowl from what had happened by event `upTo`. Nothing here is decoration. */
+export function poseAt(run: Pick<Run, "events" | "verdict" | "judge">, upTo: number): Partial<Pose> {
+  let files: { path: string }[] = [];
+  const pose = { spread: 0.8, flow: 0, read: [] as number[], target: null as number | null, bug: null as number | null, pulse: 0 };
+  for (const e of run.events.slice(0, upTo + 1)) {
+    if (e.kind === "files") files = e.files ?? [];
+    if (e.kind === "stage" && e.stage === "reproduce") pose.spread = 1;
+    if (e.kind === "tool") {
+      pose.pulse++;
+      const path = e.args?.path;
+      const shard = path ? shardOf(files, path) : null;
+      if (shard !== null) {
+        pose.target = shard;
+        if (!pose.read.includes(shard)) pose.read = [...pose.read, shard];
+      }
+    }
+    if (e.kind === "gate" && e.gate === "reproduction" && e.ok) pose.spread = 0.62;
+    if (e.kind === "edit" && e.path) {
+      pose.spread = 0.36;
+      pose.bug = shardOf(files, e.path);
+    }
+    if (e.kind === "verdict") {
+      const mended = conclusion(run).mended;
+      pose.target = null;
+      if (e.verdict === "verified") { pose.spread = 0; pose.flow = mended ? 1 : 0.4; }
+    }
+  }
+  return pose;
+}
+
+export const clock = (s: number) => (s < 60 ? `${Math.round(s)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`);

@@ -1,5 +1,8 @@
 [project]
-name = "mend"
+name = "goldseam"
+description = "Reads a GitHub issue, proves the bug, repairs it, and proves the repair"
+readme = "README.md"
+license = "MIT"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [

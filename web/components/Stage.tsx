@@ -1,0 +1,22 @@
+"use client";
+import dynamic from "next/dynamic";
+import { Component, useEffect, useState, type ReactNode } from "react";
+
+const Scene = dynamic(() => import("./Scene"), { ssr: false });
+
+/** If the 3D view cannot run, the page still works: everything the bowl shows is also written down. */
+class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
+export default function Stage() {
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    const probe = document.createElement("canvas").getContext("webgl2");
+    setOk(Boolean(probe));
+    probe?.getExtension("WEBGL_lose_context")?.loseContext();
+  }, []);
+  return <div className="stage" aria-hidden="true">{ok && <Quiet><Scene /></Quiet>}</div>;
+}

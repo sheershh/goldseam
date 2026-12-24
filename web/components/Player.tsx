@@ -1,0 +1,105 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { clock, conclusion, poseAt, seedOf, type Run, type RunEvent } from "@/lib/run";
+import { setPose } from "@/lib/stage";
+import { Code, Diff } from "./Code";
+
+const SHOWN = new Set(["issue", "files", "sealed", "baseline", "tool", "gate", "edit", "verdict"]);
+
+function headline(e: RunEvent, run: Pick<Run, "verdict" | "judge">): string {
+  const a = e.args ?? {};
+  switch (e.kind) {
+    case "issue": return "Reads the issue";
+    case "files": return `Lists ${e.files?.length} source files`;
+    case "sealed": return "Cuts the sandbox off from the network";
+    case "baseline": return `Runs the project's tests: ${e.passed} pass${e.failed ? `, ${e.failed} already fail` : ""}`;
+    case "gate": return e.gate === "reproduction" ? (e.ok ? "Bug proven" : "Test rejected") : e.ok ? "Repair proven" : "Repair rejected";
+    case "edit": return `Edits ${e.path}`;
+    case "verdict": return conclusion({ ...run, verdict: e.verdict! }).label;
+    case "tool":
+      if (e.tool === "search") return `Searches for ${short(a.query)}`;
+      if (e.tool === "read_file") return `Reads ${a.path ?? "a file"}${a.start ? ` from line ${a.start}` : ""}`;
+      if (e.tool === "list_files") return `Lists ${a.path || "the repository"}`;
+      if (e.tool === "run_python") return "Tries something in Python";
+      if (e.tool === "write_test") return "Writes a test for the bug";
+      if (e.tool === "edit_file") return `Proposes an edit to ${a.path ?? "a file"}`;
+      if (e.tool === "check_fix") return "Asks for the repair to be checked";
+      return e.tool ?? "";
+    default: return e.kind;
+  }
+}
+const short = (s = "") => (s.length > 48 ? `${s.slice(0, 48)}…` : s);
+
+function Detail({ e, result, body }: { e: RunEvent; result?: RunEvent; body: string }) {
+  if (e.kind === "issue") return <Code text={body} max={40} />;
+  if (e.kind === "files") return <Code text={(e.files ?? []).map((f) => `${String(f.lines).padStart(5)}  ${f.path}`).join("\n")} max={24} />;
+  if (e.kind === "sealed") return <p>Dependencies are installed, so the repository&apos;s code can now run without being able to reach anything.</p>;
+  if (e.kind === "baseline") return <p>These are the tests a repair is not allowed to break.</p>;
+  if (e.kind === "edit") return <Diff text={e.diff ?? ""} />;
+  if (e.kind === "gate") return <><p>{e.reason}</p>{e.detail && !(e.ok && e.gate === "repair") && <Code text={e.detail} max={30} />}</>;
+  if (e.kind === "verdict") return <><p>{e.reason}</p>{e.summary && <p>{e.summary}</p>}</>;
+  const code = e.args?.code;
+  return <>{e.thought && <p>{e.thought}</p>}{code && <Code text={code} max={40} />}{result && !code && <Code text={result.text ?? ""} max={30} />}</>;
+}
+
+export default function Player({ run, live = false }: { run: Run; live?: boolean }) {
+  const steps = useMemo(() => run.events.map((e, i) => ({ e, i })).filter(({ e }) => SHOWN.has(e.kind) && !(e.kind === "tool" && ["edit_file", "check_fix"].includes(e.tool ?? "") && live === false && follows(run.events, e))), [run.events, live]);
+  const [at, setAt] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const last = steps.length - 1;
+  const list = useRef<HTMLOListElement>(null);
+  const seed = seedOf(run.id);
+
+  useEffect(() => {
+    if (live) { setAt(Math.max(0, last)); return; }
+    setPlaying(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  }, [live, last]);
+  useEffect(() => {
+    if (!playing || at >= last) { if (playing && at >= last) setPlaying(false); return; }
+    const kind = steps[at]?.e.kind;
+    const id = setTimeout(() => setAt((n) => Math.min(n + 1, last)), kind === "gate" || kind === "edit" ? 2600 : 1400);
+    return () => clearTimeout(id);
+  }, [playing, at, last, steps]);
+  useEffect(() => {
+    const step = steps[Math.min(at, last)];
+    if (step) setPose({ ...poseAt(run, step.i), seed, x: 0.22, y: 0.06, size: 0.92, blob: true });
+    const row = list.current?.children[at] as HTMLElement | undefined;
+    // Scroll only the list, never the page, so reading is not interrupted.
+    if (row && list.current) list.current.scrollTo({ top: row.offsetTop - list.current.clientHeight / 2, behavior: "smooth" });
+  }, [at, last, run, seed, steps]);
+
+  const current = steps[Math.min(at, last)];
+  if (!current) return null;
+  const result = run.events.slice(current.i + 1).find((x) => x.kind === "result" && x.step === current.e.step);
+  const total = run.events.at(-1)?.t ?? 0;
+  return (
+    <section className="player" aria-label="What the agent did">
+      <ol className="log" ref={list}>
+        {steps.map(({ e, i }, n) => (
+          <li key={i} className={`${e.kind}${e.ok === false ? " no" : ""}${n > at ? " later" : ""}`}>
+            <button type="button" aria-current={n === at ? "step" : undefined} onClick={() => { setPlaying(false); setAt(n); }}>
+              <span>{headline(e, run)}</span><time>{clock(e.t)}</time>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <div className="now">
+        <h2>{headline(current.e, run)}</h2>
+        <Detail e={current.e} result={result} body={run.body} />
+      </div>
+      <div className="transport">
+        <button type="button" onClick={() => { if (at >= last) setAt(0); setPlaying(!playing); }}>{playing ? "Pause" : at >= last ? "Play again" : "Play"}</button>
+        <input type="range" min={0} max={last} value={Math.min(at, last)} aria-label="Step" aria-valuetext={headline(current.e, run)}
+          onChange={(e) => { setPlaying(false); setAt(Number(e.target.value)); }} />
+        <span>{clock(current.e.t)} of {clock(total)}</span>
+      </div>
+      {!live && <p className="back"><Link href="/#runs">All runs</Link></p>}
+    </section>
+  );
+}
+
+/** An edit or check that went through is told by the event after it, so the request itself is not shown twice. */
+function follows(events: RunEvent[], e: RunEvent) {
+  return events.some((x) => x.t >= e.t && ((x.kind === "edit" && e.tool === "edit_file") || (x.kind === "gate" && x.gate === "repair" && e.tool === "check_fix")) && events.indexOf(x) - events.indexOf(e) <= 2 && events.indexOf(x) > events.indexOf(e));
+}
