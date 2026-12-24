@@ -12,7 +12,7 @@ from .agent import Limits
 from .github import Issue
 from .jury import solve
 from .llm import LLM
-from .sandbox import REPO, Sandbox, open_sandbox, write_file
+from .sandbox import REPO, Sandbox, lifetime, open_sandbox, write_file
 from .workspace import Workspace
 
 
@@ -32,7 +32,7 @@ def repair(
         on_event(event)
 
     emit({"t": 0, "kind": "issue", **issue.as_dict()})
-    box = open_sandbox(sandbox)
+    box = open_sandbox(sandbox, lifetime((limits or Limits()).seconds, tries))
     try:
         work = Workspace(box, issue.repo, issue.base)
         outcome = solve(issue, work, llm, emit, limits, tries)

@@ -61,12 +61,12 @@ export default async function Home() {
 
       <section className="shelf" id="runs" data-scene>
         <div className="shelf-head">
-          <h2>{index.solved} of {index.ran} real bugs mended</h2>
+          <h2>{index.solved} of {index.total} real bugs mended</h2>
           <p>
             Every one is a real issue from a public Python project, picked before the agent had seen any of them. The model is {index.model}, which is open and ran
-            on a free machine without a graphics card. It proved {index.proven} of the {index.ran} bugs. It claimed {index.claimed} repairs, and {index.solved} of
+            on a free machine without a graphics card. It proved {index.proven} of the {index.total} bugs. It claimed {index.claimed} repairs, and {index.solved} of
             those also passed the maintainers&apos; hidden tests. A single attempt would have mended {index.alone.solved}. The ones it could not mend are still broken.
-            {index.ran < index.total && ` The last ${index.total - index.ran} of the ${index.total} are still running.`}
+            {index.ran < index.total && ` ${index.total - index.ran} runs were cut off by a time limit in the benchmark itself, not by the agent. They count as not mended here and are being run again.`}
           </p>
         </div>
         <Shelf runs={index.runs} />

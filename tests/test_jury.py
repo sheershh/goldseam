@@ -3,6 +3,8 @@
 import pytest
 from test_agent import TEST, run
 
+from goldseam.sandbox import lifetime
+
 EDIT = {"path": "tiny.py", "old": "        return None", "new": "        return default"}
 # Asserts the bug's fix and also a detail nobody asked for, then bends the code to match.
 SELF_SERVING = "from tiny import last\n\ndef test_default():\n    assert last([], default=5) == '5'\n"
@@ -68,3 +70,9 @@ def test_the_test_can_be_corrected_during_repair_but_not_weakened(work):
     assert [e["ok"] for e in events if e["kind"] == "gate"] == [True, False, False, True, True]
     assert out.verdict == "verified"
     assert out.test == TEST
+
+
+def test_the_sandbox_outlives_the_benchmark_and_fits_its_job():
+    """Three benchmark runs were lost because the container was removed after two hours."""
+    needed = 3 * 75 * 60
+    assert needed + 3600 < lifetime(75 * 60, 3) <= 350 * 60

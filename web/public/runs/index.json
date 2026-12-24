@@ -1,14 +1,14 @@
 {
  "model": "gpt-oss-20b",
  "total": 15,
- "ran": 10,
- "claimed": 8,
- "solved": 6,
+ "ran": 12,
+ "claimed": 9,
+ "solved": 7,
  "alone": {
-  "claimed": 6,
-  "solved": 4
+  "claimed": 7,
+  "solved": 5
  },
- "proven": 10,
+ "proven": 12,
  "featured": "cachetools-440",
  "runs": [
   {
@@ -85,6 +85,25 @@
    "seconds": 2353,
    "attempts": 2,
    "merged": "2026-10-07",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "parse-274",
+   "repo": "r1chardj0n3s/parse",
+   "number": 274,
+   "title": "Timezone-aware results cannot be unpickled or deep-copied",
+   "url": "https://github.com/r1chardj0n3s/parse/issues/274",
+   "verdict": "verified",
+   "judge": {
+    "solved": true,
+    "passed": 42,
+    "needed": 42,
+    "broke": 0
+   },
+   "steps": 76,
+   "seconds": 6739.6,
+   "attempts": 3,
+   "merged": "2026-11-02",
    "model": "gpt-oss-20b"
   },
   {
@@ -179,6 +198,25 @@
    "steps": 17,
    "seconds": 1539.2,
    "attempts": 2,
+   "merged": "2026-12-01",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "more-itertools-1374",
+   "repo": "more-itertools/more-itertools",
+   "number": 1374,
+   "title": "Slicing seekable.elements() raises TypeError with a bounded cache",
+   "url": "https://github.com/more-itertools/more-itertools/issues/1374",
+   "verdict": "reproduced",
+   "judge": {
+    "solved": false,
+    "passed": 0,
+    "needed": 1,
+    "broke": 0
+   },
+   "steps": 61,
+   "seconds": 7152.9,
+   "attempts": 3,
    "merged": "2026-12-01",
    "model": "gpt-oss-20b"
   },

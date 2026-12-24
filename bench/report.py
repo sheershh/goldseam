@@ -20,7 +20,7 @@ alone = [a for a in first if a["verdict"] == "verified"]
 alone_right = [a for a in alone if passed(a["judge"])]
 lines = [
     (
-        f"**{len(right)} of {len(runs)} bugs fixed**, counting only fixes that Goldseam claimed and that also pass the "
+        f"**{len(right)} of {len(cases)} bugs fixed**, counting only fixes that Goldseam claimed and that also pass the "
         f"maintainers' hidden tests. It claimed {len(claimed)} fixes, so {len(claimed) - len(right)} of its claims were wrong."
     ),
     "",
@@ -28,11 +28,17 @@ lines = [
     "",
 ]
 if left := len(cases) - len(runs):
-    lines += [f"{left} of the {len(cases)} cases are still running and are not in these numbers.", ""]
+    lines += [
+        f"{left} runs were lost when the benchmark removed their containers after two hours. They count as not fixed here, and are being run again on the same version with only that limit changed.",
+        "",
+    ]
 lines += ["| Issue | Goldseam says | Hidden tests | Attempts | Minutes |", "|---|---|---|---|---|"]
-for name, r in runs.items():
-    c, o = cases[name], r["outcome"]
+for name, c in cases.items():
     label = f"{c['repo'].split('/')[1]} #{c['issue']}"
+    if name not in runs:
+        lines.append(f"| [{label}]({c['url']}) | Run lost | – | – | – |")
+        continue
+    r, o = runs[name], runs[name]["outcome"]
     mark = "–" if not o["patch"] else "Pass" if passed(r["judge"]) else "Fail"
     lines.append(
         f"| [{label}]({c['url']}) | {SAID[o['verdict']]} | {mark} | {len(o['attempts'])} | {o['seconds'] / 60:.0f} |"

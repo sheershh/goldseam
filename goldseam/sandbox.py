@@ -114,9 +114,14 @@ class DockerSandbox:
         subprocess.run(["docker", "kill", self.name], capture_output=True, check=False)
 
 
-def open_sandbox(kind: str = "vercel") -> Sandbox:
+def lifetime(attempt_seconds: float, tries: int) -> int:
+    """Long enough for every attempt, each of which may overrun by one slow model reply, and for scoring."""
+    return int(tries * (attempt_seconds + 900) + 1800)
+
+
+def open_sandbox(kind: str = "vercel", seconds: int = 7200) -> Sandbox:
     if kind == "docker":
-        return DockerSandbox()
+        return DockerSandbox(seconds)
     if kind == "vercel":
-        return VercelSandbox()
+        return VercelSandbox(min(seconds, 2700))  # the free plan allows 45 minutes
     raise ValueError(f"Unknown sandbox {kind!r}. Use docker or vercel.")
