@@ -84,7 +84,7 @@ class DockerSandbox:
 
     IMAGE = "ghcr.io/astral-sh/uv:python3.13-bookworm"
 
-    def __init__(self, lifetime: int = 7200) -> None:
+    def __init__(self, lifetime: int = 20400) -> None:
         self.name = f"goldseam-{uuid.uuid4().hex[:10]}"
         self._docker(
             "run", "-d", "--rm", "--name", self.name, "--memory", "3g", "--cpus", "2", "--pids-limit", "512",
