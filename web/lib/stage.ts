@@ -1,5 +1,6 @@
-/** The one description of what the bowl should look like. Pages write it, the 3D scene eases towards it. */
+/** The one description of what the 3D world should look like. Pages write it, the scene eases towards it. */
 import { useSyncExternalStore } from "react";
+import type { Etch } from "./run";
 
 export type Pose = {
   seed: number;
@@ -7,11 +8,11 @@ export type Pose = {
   spread: number;
   /** How far gold has run through the cracks, 0 to 1. */
   flow: number;
-  /** Shards the agent has read, by rank of size. */
+  /** Shards the agent has read. */
   read: number[];
   /** Shard the agent is on now. */
   target: number | null;
-  /** Shard holding the bug, once it is being edited. */
+  /** Shard holding the bug, once it is known. */
   bug: number | null;
   /** Changes whenever the agent acts; each change lets a drop fall. */
   pulse: number;
@@ -20,23 +21,43 @@ export type Pose = {
   y: number;
   size: number;
   blob: boolean;
-  /** A posed picture for the shelf: no pool, no drift. */
+  /** 0 is daylight, 1 is the kiln at night, where gold is the only thing that shines. */
+  dusk: number;
+  /** Shard to turn towards the viewer, or "blow" for the point where the bowl was struck. */
+  face: number | "blow" | null;
+  /** How far the camera has moved in on that shard. */
+  focus: number;
+  /** Position along the row of finished bowls, or -1 when only one bowl is shown. */
+  gallery: number;
+  /** A posed picture for browsers without 3D: no pool, no drift. */
   still: boolean;
 };
 
 export const REST: Pose = {
-  seed: 1, spread: 1, flow: 0, read: [], target: null, bug: null, pulse: 0, x: 0.2, y: 0, size: 1, blob: true, still: false,
+  seed: 1, spread: 1, flow: 0, read: [], target: null, bug: null, pulse: 0, x: 0.2, y: 0, size: 1, blob: true,
+  dusk: 0, face: null, focus: 0, gallery: -1, still: false,
 };
+export type Exhibit = { seed: number; spread: number; flow: number; bug: number | null };
 
 let pose: Pose = REST;
+let etch: Etch[] = [];
+let exhibits: Exhibit[] = [];
 const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((f) => f());
 export const getPose = () => pose;
 export function setPose(next: Partial<Pose>) {
   pose = { ...pose, ...next };
-  listeners.forEach((f) => f());
+  if (typeof document !== "undefined") document.body.dataset.mood = pose.gallery >= 0 ? "gallery" : pose.dusk > 0.5 ? "night" : "day";
+  tell();
 }
+export function setEtch(next: Etch[]) { etch = next; tell(); }
+export function setExhibits(next: Exhibit[]) { exhibits = next; tell(); }
 const subscribe = (f: () => void) => {
   listeners.add(f);
   return () => void listeners.delete(f);
 };
+const none: never[] = [];
 export const useSeed = () => useSyncExternalStore(subscribe, () => pose.seed, () => REST.seed);
+export const useEtch = () => useSyncExternalStore(subscribe, () => etch, () => none);
+export const useExhibits = () => useSyncExternalStore(subscribe, () => exhibits, () => none);
+export const useGalleryIndex = () => useSyncExternalStore(subscribe, () => Math.max(0, Math.round(pose.gallery)), () => 0);

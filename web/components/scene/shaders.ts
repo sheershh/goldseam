@@ -1,11 +1,14 @@
 /** The studio every gold surface reflects. Written once so the blob, seams and pool agree. */
 export const STUDIO = /* glsl */ `
+uniform float uDusk;
 vec3 studio(vec3 d) {
   vec3 c = mix(vec3(0.05, 0.075, 0.065), vec3(0.42, 0.52, 0.47), smoothstep(-0.5, 0.9, d.y));
   float key = smoothstep(0.55, 0.75, dot(d, normalize(vec3(-0.65, 0.7, 0.45))));
   float strip = smoothstep(0.10, 0.02, abs(d.x - 0.72)) * smoothstep(-0.35, 0.1, d.y) * smoothstep(0.95, 0.5, d.y);
   float back = smoothstep(0.8, 0.95, dot(d, normalize(vec3(0.2, 0.35, -1.0))));
-  return c + vec3(1.0, 0.97, 0.9) * key * 3.2 + vec3(1.0) * strip * 2.6 + vec3(0.9, 1.0, 0.95) * back * 1.8;
+  vec3 day = c + vec3(1.0, 0.97, 0.9) * key * 3.2 + vec3(1.0) * strip * 2.6 + vec3(0.9, 1.0, 0.95) * back * 1.8;
+  vec3 night = vec3(0.012, 0.018, 0.017) + vec3(0.55, 0.75, 0.8) * (strip * 0.7 + back * 0.5) + vec3(1.0, 0.8, 0.55) * key * 0.5;
+  return mix(day, night, uDusk);
 }
 `;
 
@@ -31,7 +34,7 @@ void main() {
 
 export const blobFragment = /* glsl */ `
 uniform vec4 uBalls[${BALLS}];
-uniform float uTime;
+uniform float uTime, uMolten;
 uniform vec4 uBound;
 uniform mat4 uViewProj;
 varying vec3 vWorld;
@@ -39,7 +42,7 @@ ${STUDIO}
 float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 float map(vec3 p) {
   float d = 1e3;
-  for (int i = 0; i < ${BALLS}; i++) if (uBalls[i].w > 0.001) d = smin(d, length(p - uBalls[i].xyz) - uBalls[i].w, 0.3);
+  for (int i = 0; i < ${BALLS}; i++) if (uBalls[i].w > 0.001) d = smin(d, length(p - uBalls[i].xyz) - uBalls[i].w, 0.2);
   return d + (sin(p.x * 13.0 + uTime * 2.1) * sin(p.y * 11.0 - uTime * 1.7) * sin(p.z * 12.0 + uTime * 1.3)) * 0.009;
 }
 void main() {
@@ -57,7 +60,10 @@ void main() {
   float f = pow(1.0 - max(dot(n, -rd), 0.0), 4.0);
   vec3 gold = mix(vec3(1.0, 0.63, 0.19), vec3(1.0, 0.86, 0.55), f);
   vec3 col = studio(reflect(rd, n)) * gold;
-  col += vec3(0.30, 0.12, 0.01) * (0.6 + 0.4 * n.y);
+  col += vec3(0.30, 0.12, 0.01) * (0.6 + 0.4 * n.y) * (1.0 - 0.6 * uDusk);
+  // Molten: hottest where it faces us, darker skin sliding over the surface.
+  float skin = 0.65 + 0.35 * sin(p.x * 17.0 + uTime * 1.4) * sin(p.y * 15.0 - uTime * 1.1) * sin(p.z * 16.0 + uTime);
+  col += mix(vec3(1.0, 0.20, 0.02), vec3(1.0, 0.55, 0.16), pow(max(dot(n, -rd), 0.0), 1.5)) * skin * uMolten;
   gl_FragColor = vec4(col, 1.0);
   vec4 clip = uViewProj * vec4(p, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
@@ -77,13 +83,13 @@ export const poolShader = {
     uDrops: { value: [] as unknown[] },
     uTime: { value: 0 },
     uTint: { value: null },
-    uGold: { value: 0 },
+    uDusk: { value: 0 },
   },
   vertexShader: /* glsl */ `
     uniform mat4 textureMatrix; varying vec4 vUvP; varying vec3 vW;
     void main() { vUvP = textureMatrix * vec4(position, 1.0); vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform vec4 uDrops[${DROPS}]; uniform float uTime; uniform vec3 uTint; uniform float uGold;
+    uniform sampler2D tDiffuse; uniform vec4 uDrops[${DROPS}]; uniform float uTime; uniform vec3 uTint;
     varying vec4 vUvP; varying vec3 vW;
     ${STUDIO}
     void main() {
@@ -101,11 +107,11 @@ export const poolShader = {
       vec4 mirror = texture2D(tDiffuse, uv);
       float fres = 0.16 + 0.84 * pow(1.0 - max(dot(n, v), 0.0), 3.0);
       vec3 sky = studio(reflect(-v, n));
-      vec3 base = uTint * (0.72 + 0.5 * n.x + 0.3 * n.z);
-      vec3 col = mix(base, mix(base * 1.15, sky * uTint * 1.5, 0.35), fres);
-      col = mix(col, mirror.rgb, mirror.a * (0.35 + 0.5 * fres));
+      vec3 base = mix(uTint, vec3(0.006, 0.010, 0.009), uDusk) * (0.72 + 0.5 * n.x + 0.3 * n.z);
+      vec3 col = mix(base, mix(base * 1.15, sky * mix(uTint * 1.5, vec3(0.5), uDusk), 0.35), fres);
+      col = mix(col, mirror.rgb, mirror.a * mix(0.35 + 0.5 * fres, 0.5 + 0.45 * fres, uDusk));
       float a = smoothstep(3.6, 0.9, length(vW.xz * vec2(1.0, 1.25)));
-      gl_FragColor = vec4(col, a);
+      gl_FragColor = vec4(col, a * a);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,

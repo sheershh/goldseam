@@ -8,6 +8,7 @@ const Scene = dynamic(() => import("./Scene"), { ssr: false });
 class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch() { delete document.body.dataset.gl; }
   render() { return this.state.failed ? null : this.props.children; }
 }
 
@@ -17,7 +18,7 @@ export default function Stage() {
   useEffect(() => {
     // Nothing is drawn while solid sections hide the bowl, which saves the visitor's battery.
     const look = () => {
-      const wall = document.querySelector(".shelf, .after");
+      const wall = document.querySelector(".limits, .after");
       setCovered(Boolean(wall && wall.getBoundingClientRect().top <= 0));
     };
     window.addEventListener("scroll", look, { passive: true });
@@ -26,6 +27,7 @@ export default function Stage() {
   useEffect(() => {
     const probe = document.createElement("canvas").getContext("webgl2");
     setOk(Boolean(probe));
+    if (probe) document.body.dataset.gl = "on";
     probe?.getExtension("WEBGL_lose_context")?.loseContext();
   }, []);
   return <div className="stage" aria-hidden="true">{ok && <Quiet><Scene paused={covered} /></Quiet>}</div>;

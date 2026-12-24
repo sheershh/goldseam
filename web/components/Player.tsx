@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { clock, conclusion, poseAt, seedOf, type Run, type RunEvent } from "@/lib/run";
-import { setPose } from "@/lib/stage";
+import { setEtch, setPose } from "@/lib/stage";
 import { Code, Diff } from "./Code";
 import Prose from "./Prose";
 
@@ -68,11 +68,18 @@ export default function Player({ run, live = false }: { run: Run; live?: boolean
   }, [playing, at, last, steps]);
   useEffect(() => {
     const step = steps[Math.min(at, last)];
-    if (step) setPose({ ...poseAt(run, step.i), seed, x: 0.22, y: window.innerWidth < 820 ? -0.05 : 0.06, size: 0.92, blob: true });
+    if (step) {
+      const p = poseAt(run, step.i), narrow = window.innerWidth < 820;
+      // While the agent works on one shard, move in on it. Otherwise show the whole bowl.
+      const face = p.flow ? "blow" : p.bug ?? p.target ?? null, focus = typeof face === "number" ? 0.8 : 0;
+      setPose({ ...p, seed, dusk: 1, face, focus, gallery: -1, x: 0.24, y: narrow ? -0.1 : focus ? 0.12 : 0.06, size: focus ? 1.75 : 0.95, blob: true });
+    }
     const row = list.current?.children[at] as HTMLElement | undefined;
     // Scroll only the list, never the page, so reading is not interrupted.
     if (row && list.current) list.current.scrollTo({ top: row.offsetTop - list.current.clientHeight / 2, behavior: "smooth" });
   }, [at, last, run, seed, steps]);
+
+  useEffect(() => setEtch(run.etch ?? []), [run.etch]);
 
   const current = steps[Math.min(at, last)];
   if (!current) return null;

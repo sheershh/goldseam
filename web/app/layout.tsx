@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Schibsted_Grotesk, Shippori_Antique, Sometype_Mono } from "next/font/google";
 import Link from "next/link";
+import Sound from "@/components/Sound";
 import Stage from "@/components/Stage";
 import "./globals.css";
 
@@ -27,6 +28,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <Link href="/#runs">Runs</Link>
             <Link href="/#limits">Limits</Link>
             <a href="https://github.com/sheershh/goldseam">Source code</a>
+            <Sound />
           </nav>
         </header>
         <main id="main">{children}</main>

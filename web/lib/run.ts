@@ -1,3 +1,4 @@
+import { chunksOf, lineOf, shardOf, type Chunk } from "./chunks";
 import { hash } from "./fracture";
 import type { Pose } from "./stage";
 
@@ -14,9 +15,11 @@ export type Summary = {
   id: string; repo: string; number: number; title: string; url: string; verdict: Verdict; judge: Judge;
   steps: number; seconds: number; attempts: number; merged: string | null; model: string;
 };
+export type Etch = { path: string; from: number; code: string };
 export type Run = Summary & {
   body: string; reason: string; patch: string; test: string; summary: string; baseline: number; tokens: number;
-  winner: number; maintainerDiff: string | null; fixPr: number | null; events: RunEvent[];
+  /** What is written on each shard: real lines from the repository, at the commit the agent worked on. */
+  etch: Etch[]; winner: number; maintainerDiff: string | null; fixPr: number | null; events: RunEvent[];
 };
 
 export const seedOf = (id: string) => hash(id);
@@ -31,26 +34,20 @@ export function conclusion(r: Pick<Summary, "verdict" | "judge">) {
   return { mended: false, label: "Stopped by an error" };
 }
 
-const SHARDS = 26;
-/** Bigger files get bigger shards. Files past the last shard share them. */
-export const shardOf = (files: { path: string }[], path: string) => {
-  const i = files.findIndex((f) => f.path === path || path.endsWith(`/${f.path}`));
-  return i < 0 ? null : i % SHARDS;
-};
-
 /** Works out the bowl from what had happened by event `upTo`. Nothing here is decoration. */
 export function poseAt(run: Pick<Run, "events" | "verdict" | "judge">, upTo: number): Partial<Pose> {
-  let files: { path: string }[] = [];
+  let chunks: Chunk[] = [];
   const pose = { spread: 0.8, flow: 0, read: [] as number[], target: null as number | null, bug: null as number | null, pulse: 0 };
   for (const e of run.events.slice(0, upTo + 1)) {
-    if (e.kind === "files") files = e.files ?? [];
+    if (e.kind === "files") chunks = chunksOf(e.files ?? []);
     // Every attempt starts again from the broken bowl and knows nothing of the last one.
     if (e.kind === "attempt") Object.assign(pose, { spread: 1, read: [], target: null, bug: null });
     if (e.kind === "cross") Object.assign(pose, { spread: 0.14, target: null, bug: null, pulse: pose.pulse + 1 });
     if (e.kind === "tool") {
       pose.pulse++;
       const path = e.args?.path;
-      const shard = path ? shardOf(files, path) : null;
+      const start = Number(e.args?.start ?? 1), end = Number(e.args?.end ?? start + 60);
+      const shard = path ? shardOf(chunks, path, e.tool === "read_file" ? Math.round((start + Math.min(end, start + 139)) / 2) : 1) : null;
       if (shard !== null) {
         pose.target = shard;
         if (!pose.read.includes(shard)) pose.read = [...pose.read, shard];
@@ -59,7 +56,7 @@ export function poseAt(run: Pick<Run, "events" | "verdict" | "judge">, upTo: num
     if (e.kind === "gate" && e.gate === "reproduction" && e.ok) pose.spread = 0.62;
     if (e.kind === "edit" && e.path) {
       pose.spread = 0.36;
-      pose.bug = shardOf(files, e.path);
+      pose.bug = shardOf(chunks, e.path, lineOf(e.diff));
     }
     if (e.kind === "verdict") {
       const mended = conclusion(run).mended;
