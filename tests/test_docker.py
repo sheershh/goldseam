@@ -19,9 +19,17 @@ def test_empty_value_is_found(tmp_path):
     done = subprocess.run([sys.executable, "-m", "dotenv", "-f", str(env), "get", "A"])
     assert done.returncode == 0
 """
+NETWORK = """import socket
+for host, port in (("1.1.1.1", 443), ("example.com", 80), ("172.17.0.1", 22)):
+    try:
+        socket.create_connection((host, port), 3).close()
+        print("REACHED", host)
+    except OSError as exc:
+        print("blocked", host, exc)
+"""
 STEPS = [
     ("write_test", {"code": TEST}),
-    ("run_python", {"code": "import urllib.request as u\nu.urlopen('https://example.com', timeout=4)"}),
+    ("run_python", {"code": NETWORK}),
     ("edit_file", {"path": "src/dotenv/cli.py", "old": "if stored_value:", "new": "if stored_value is not None:"}),
     ("check_fix", {}),
 ]
@@ -35,5 +43,6 @@ def test_a_known_fix_goes_all_the_way_through():
     assert run["outcome"]["verdict"] == "verified", run["outcome"]
     assert run["judge"]["solved"], run["judge"]
     assert [a["judge"]["solved"] for a in run["outcome"]["attempts"]] == [True, True]
-    online = [e for e in run["events"] if e["kind"] == "result" and e["tool"] == "run_python"]
-    assert all("Error" in e["text"] for e in online), "the sandbox could reach the network"
+    said = [e["text"] for e in run["events"] if e["kind"] == "result" and e["tool"] == "run_python"]
+    assert len(said) == 2
+    assert all(t.count("blocked") == 3 and "REACHED" not in t for t in said), said
