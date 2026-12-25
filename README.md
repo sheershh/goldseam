@@ -74,13 +74,13 @@ To follow a run live in the browser, run `uv run goldseam --sandbox docker serve
 
 ## Check somebody else's fix
 
-`goldseam check` judges a fix that a person or another AI tool wrote. The model writes two separate tests from the issue alone and never sees the fix. Both must fail on the original code. Then the fix is applied, and the two tests and the project's own suite are run.
+`goldseam check` judges a fix that a person or another AI tool wrote. The model writes two separate tests from the issue alone and never sees the fix. Both must fail on the original code. If they disagree about the fix, a third one is written. Then the fix is applied, and the two tests and the project's own suite are run.
 
 | Result | When |
 |---|---|
-| Holds | Both tests now pass, and nothing that passed before fails |
-| Does not hold | A test that passed before now fails, or both new tests still fail |
-| Can't tell | The two tests disagree, or two valid tests could not be written |
+| Holds | Two tests now pass, and nothing that passed before fails |
+| Does not hold | A test that passed before now fails, or two new tests still fail |
+| Can't tell | The tests disagree and a third could not settle it, or two valid tests could not be written |
 
 ```sh
 uv run goldseam --sandbox docker check --pr https://github.com/owner/repo/pull/123

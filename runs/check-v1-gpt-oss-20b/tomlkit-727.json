@@ -1,0 +1,563 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "python-poetry/tomlkit",
+  "number": 727,
+  "title": "Parser accepts non-ASCII digits in numbers, producing wrong values (`1٠` parses as 10)",
+  "body": "tomlkit accepts Unicode decimal digits inside number tokens and converts\nthem with Python semantics, so invalid TOML documents parse successfully —\nin several cases to silently wrong values. TOML numbers consist of ASCII\ndigits only, so all of the following should be rejected.\n\nReproduced on tomlkit 0.15.3:\n\n```python\nimport tomlkit\n\ntomlkit.parse('x = 1\\u0660\\n').unwrap()    # {'x': 10}   (U+0660 ARABIC-INDIC DIGIT ZERO)\ntomlkit.parse('x = 0x1\\u0660\\n').unwrap()  # {'x': 16}\ntomlkit.parse('x = 1.\\u0660\\n').unwrap()   # {'x': 1.0}\ntomlkit.parse('x = 1e\\u0661\\n').unwrap()   # {'x': 10.0}  (U+0661)\ntomlkit.parse('x = 1\\uff10\\n').unwrap()    # {'x': 10}    (U+FF10 FULLWIDTH DIGIT ZERO)\n```\n\nA non-ASCII digit in leading position is rejected (`x = \\u0660` raises\n`UnexpectedCharError`), so the grammar does validate digits — but once an\nASCII digit (or a base prefix, `.`, or exponent marker) has started the\ntoken, subsequent digits are apparently matched by a Unicode-aware class\nand/or converted via Python's `int()`/`float()`, both of which accept all\nUnicode decimal digits.\n\nFor comparison, tomllib rejects every input above, as do the other TOML\nparsers I tested. These are the toml-test cases\n`invalid/integer/arabic-zero-01`, `invalid/integer/arabic-zero-02`,\n`invalid/float/arabic-zero-01`, `invalid/float/arabic-zero-03`, and\n`invalid/float/arabic-zero-04`, which tomlkit currently fails.\n\nRelated, and possibly the same root cause (character classes broader than\nthe spec's): a vertical tab or form feed after a value is accepted as\nwhitespace (`x = 1\\v`, `x = 1\\f`), where the TOML spec allows only space\nand tab.\n\nDisclosure: this report came out of a differential-testing pass across\nseveral TOML parsers, done with AI assistance; every example above was\nreproduced and verified before filing.\n",
+  "url": "https://github.com/python-poetry/tomlkit/issues/727",
+  "base": "87fc86a8d1b4d920a7ed277eaea947c6228729ed",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T16:49:16+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# Non-ASCII digits that should be rejected by the TOML parser according to the spec.\nINVALID_NUMBERS = [\n    \"x = 1\\u0660\\n\",  # Arabic-Indic digit zero\n    \"x = 0x1\\u0660\\n\",  # hex with Arabic-Indic digit zero\n    \"x = 1.\\u0660\\n\",  # float with Arabic-Indic digit zero\n    \"x = 1e\\u0661\\n\",  # exponent with Arabic-Indic digit one\n    \"x = 1\\uFF10\\n\",  # fullwidth digit zero\n]\n\n@pytest.mark.parametrize(\"text\", INVALID_NUMBERS)\ndef test_non_ascii_digits_raise_parse_error(text):\n    \"\"\"Parsing a TOML document containing a number with a non-ASCII digit should raise ParseError.\"\"\"\n    with pytest.raises(ParseError):\n        tomlkit.parse(text)\n",
+   "evidence": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:17: in test_non_ascii_digits_raise_parse_error\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+   "steps": 1,
+   "seconds": 304.5,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# The following inputs contain non‑ASCII decimal digits or characters that\n# are not allowed by the TOML v1.0.0 spec but currently get parsed\n# incorrectly.  The parser should reject these inputs.\nBAD_INPUTS = [\n    \"x = 1\\u0660\\n\",      # Arabic‑Indic digit zero in a decimal number\n    \"x = 0x1\\u0660\\n\",    # Arabic‑Indic digit zero in a hexadecimal number\n    \"x = 1.\\u0660\\n\",      # Arabic‑Indic digit zero after a decimal point\n    \"x = 1e\\u0661\\n\",      # Arabic‑Indic digit one in an exponent\n    \"x = 1\\uff10\\n\",      # Full‑width digit zero\n    \"x = 1\\v\",              # Vertical tab after a value\n    \"x = 1\\f\",              # Form feed after a value\n]\n\n# These are valid TOML inputs that should parse successfully.\nGOOD_INPUT = \"x = 10\\n\"\n\n\ndef test_non_ascii_digits_rejected():\n    for s in BAD_INPUTS:\n        with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\n            tomlkit.parse(s)\n\n\ndef test_valid_ascii_digit_parses():\n    result = tomlkit.parse(GOOD_INPUT).unwrap()\n    assert result == {\"x\": 10}\n",
+   "evidence": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+   "steps": 1,
+   "seconds": 150.9,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# Non-ASCII digits that should be rejected by the TOML parser according to the spec.\nINVALID_NUMBERS = [\n    \"x = 1\\u0660\\n\",  # Arabic-Indic digit zero\n    \"x = 0x1\\u0660\\n\",  # hex with Arabic-Indic digit zero\n    \"x = 1.\\u0660\\n\",  # float with Arabic-Indic digit zero\n    \"x = 1e\\u0661\\n\",  # exponent with Arabic-Indic digit one\n    \"x = 1\\uFF10\\n\",  # fullwidth digit zero\n]\n\n@pytest.mark.parametrize(\"text\", INVALID_NUMBERS)\ndef test_non_ascii_digits_raise_parse_error(text):\n    \"\"\"Parsing a TOML document containing a number with a non-ASCII digit should raise ParseError.\"\"\"\n    with pytest.raises(ParseError):\n        tomlkit.parse(text)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:17: in test_non_ascii_digits_raise_parse_error\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "",
+     "cases": {
+      "test_non_ascii_digits_raise_parse_error[x = 0x1\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1.\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1\\uff10\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1e\\u0661\\n]": true
+     },
+     "gained": [
+      "test_non_ascii_digits_raise_parse_error[x = 0x1\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1.\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1\\uff10\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1e\\u0661\\n]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# The following inputs contain non‑ASCII decimal digits or characters that\n# are not allowed by the TOML v1.0.0 spec but currently get parsed\n# incorrectly.  The parser should reject these inputs.\nBAD_INPUTS = [\n    \"x = 1\\u0660\\n\",      # Arabic‑Indic digit zero in a decimal number\n    \"x = 0x1\\u0660\\n\",    # Arabic‑Indic digit zero in a hexadecimal number\n    \"x = 1.\\u0660\\n\",      # Arabic‑Indic digit zero after a decimal point\n    \"x = 1e\\u0661\\n\",      # Arabic‑Indic digit one in an exponent\n    \"x = 1\\uff10\\n\",      # Full‑width digit zero\n    \"x = 1\\v\",              # Vertical tab after a value\n    \"x = 1\\f\",              # Form feed after a value\n]\n\n# These are valid TOML inputs that should parse successfully.\nGOOD_INPUT = \"x = 10\\n\"\n\n\ndef test_non_ascii_digits_rejected():\n    for s in BAD_INPUTS:\n        with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\n            tomlkit.parse(s)\n\n\ndef test_valid_ascii_digit_parses():\n    result = tomlkit.parse(GOOD_INPUT).unwrap()\n    assert result == {\"x\": 10}\n",
+     "ok": false,
+     "before": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+     "after": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+     "cases": {
+      "test_non_ascii_digits_rejected": false,
+      "test_valid_ascii_digit_parses": true
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "fails",
+   "reason": "14 of the project's tests passed before the fix and fail with it.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# Non-ASCII digits that should be rejected by the TOML parser according to the spec.\nINVALID_NUMBERS = [\n    \"x = 1\\u0660\\n\",  # Arabic-Indic digit zero\n    \"x = 0x1\\u0660\\n\",  # hex with Arabic-Indic digit zero\n    \"x = 1.\\u0660\\n\",  # float with Arabic-Indic digit zero\n    \"x = 1e\\u0661\\n\",  # exponent with Arabic-Indic digit one\n    \"x = 1\\uFF10\\n\",  # fullwidth digit zero\n]\n\n@pytest.mark.parametrize(\"text\", INVALID_NUMBERS)\ndef test_non_ascii_digits_raise_parse_error(text):\n    \"\"\"Parsing a TOML document containing a number with a non-ASCII digit should raise ParseError.\"\"\"\n    with pytest.raises(ParseError):\n        tomlkit.parse(text)\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:17: in test_non_ascii_digits_raise_parse_error\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:17: in test_non_ascii_digits_raise_parse_error\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "cases": {
+      "test_non_ascii_digits_raise_parse_error[x = 0x1\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1.\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_parse_error[x = 1\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1\\uff10\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1e\\u0661\\n]": false
+     },
+     "gained": [
+      "test_non_ascii_digits_raise_parse_error[x = 0x1\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1\\uff10\\n]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# The following inputs contain non‑ASCII decimal digits or characters that\n# are not allowed by the TOML v1.0.0 spec but currently get parsed\n# incorrectly.  The parser should reject these inputs.\nBAD_INPUTS = [\n    \"x = 1\\u0660\\n\",      # Arabic‑Indic digit zero in a decimal number\n    \"x = 0x1\\u0660\\n\",    # Arabic‑Indic digit zero in a hexadecimal number\n    \"x = 1.\\u0660\\n\",      # Arabic‑Indic digit zero after a decimal point\n    \"x = 1e\\u0661\\n\",      # Arabic‑Indic digit one in an exponent\n    \"x = 1\\uff10\\n\",      # Full‑width digit zero\n    \"x = 1\\v\",              # Vertical tab after a value\n    \"x = 1\\f\",              # Form feed after a value\n]\n\n# These are valid TOML inputs that should parse successfully.\nGOOD_INPUT = \"x = 10\\n\"\n\n\ndef test_non_ascii_digits_rejected():\n    for s in BAD_INPUTS:\n        with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\n            tomlkit.parse(s)\n\n\ndef test_valid_ascii_digit_parses():\n    result = tomlkit.parse(GOOD_INPUT).unwrap()\n    assert result == {\"x\": 10}\n",
+     "ok": false,
+     "before": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+     "after": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+     "cases": {
+      "test_non_ascii_digits_rejected": false,
+      "test_valid_ascii_digit_parses": true
+     },
+     "gained": []
+    }
+   ],
+   "broke": [
+    "tests.test_api::test_load_from_file_object[0.5.0]",
+    "tests.test_api::test_original_string_and_dumped_string_are_equal[0.5.0]",
+    "tests.test_api::test_parse_can_parse_valid_toml_files[0.5.0]",
+    "tests.test_api::test_parsed_document_are_properly_json_representable[0.5.0]",
+    "tests.test_items::test_hex_octal_and_bin_integers_are_supported",
+    "tests.test_items::test_inf_and_nan_are_supported",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[+inf-inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[+nan-nan]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[-inf--inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[-nan-nan]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[inf-inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[nan-nan]",
+    "tests.test_toml_document::test_toml_document_with_dotted_keys",
+    "tests.test_toml_document::test_toml_document_with_dotted_keys_inside_table"
+   ],
+   "review": [],
+   "notes": [],
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntests/test_api.py:96: in test_load_from_file_object\n    assert isinstance(load(fp), TOMLDocument)\ntomlkit/api.py:86: in load\n    return parse(fp.read())\ntomlkit/api.py:108: in parse\n    return Parser(string).parse()\ntomlkit/parser.py:187: in parse\n    item = self._parse_item()\ntomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\ntomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\ntomlkit/parser.py:516: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntests/test_api.py:154: in test_original_string_and_dumped_string_are_equal\n    parsed = parse(content)\ntomlkit/api.py:108: in parse\n    return Parser(string).parse()\ntomlkit/parser.py:187: in parse\n    item = self._parse_item()\ntomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\ntomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\ntomlkit/parser.py:516: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntests/test_api.py:71: in test_parse_can_parse_valid_toml_files\n    assert isinstance(parse(example(example_name)), TOMLDocument)\ntomlkit/api.py:108: in parse\n    return Parser(string).parse()\ntomlkit/parser.py:187: in parse\n    item = self._parse_item()\ntomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\ntomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\ntomlkit/parser.py:516: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20"
+  },
+  "attempt-2": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# Non-ASCII digits that should be rejected by the TOML parser according to the spec.\nINVALID_NUMBERS = [\n    \"x = 1\\u0660\\n\",  # Arabic-Indic digit zero\n    \"x = 0x1\\u0660\\n\",  # hex with Arabic-Indic digit zero\n    \"x = 1.\\u0660\\n\",  # float with Arabic-Indic digit zero\n    \"x = 1e\\u0661\\n\",  # exponent with Arabic-Indic digit one\n    \"x = 1\\uFF10\\n\",  # fullwidth digit zero\n]\n\n@pytest.mark.parametrize(\"text\", INVALID_NUMBERS)\ndef test_non_ascii_digits_raise_parse_error(text):\n    \"\"\"Parsing a TOML document containing a number with a non-ASCII digit should raise ParseError.\"\"\"\n    with pytest.raises(ParseError):\n        tomlkit.parse(text)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:17: in test_non_ascii_digits_raise_parse_error\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "",
+     "cases": {
+      "test_non_ascii_digits_raise_parse_error[x = 0x1\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1.\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1\\uff10\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1e\\u0661\\n]": true
+     },
+     "gained": [
+      "test_non_ascii_digits_raise_parse_error[x = 0x1\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1.\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1\\uff10\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1e\\u0661\\n]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# The following inputs contain non‑ASCII decimal digits or characters that\n# are not allowed by the TOML v1.0.0 spec but currently get parsed\n# incorrectly.  The parser should reject these inputs.\nBAD_INPUTS = [\n    \"x = 1\\u0660\\n\",      # Arabic‑Indic digit zero in a decimal number\n    \"x = 0x1\\u0660\\n\",    # Arabic‑Indic digit zero in a hexadecimal number\n    \"x = 1.\\u0660\\n\",      # Arabic‑Indic digit zero after a decimal point\n    \"x = 1e\\u0661\\n\",      # Arabic‑Indic digit one in an exponent\n    \"x = 1\\uff10\\n\",      # Full‑width digit zero\n    \"x = 1\\v\",              # Vertical tab after a value\n    \"x = 1\\f\",              # Form feed after a value\n]\n\n# These are valid TOML inputs that should parse successfully.\nGOOD_INPUT = \"x = 10\\n\"\n\n\ndef test_non_ascii_digits_rejected():\n    for s in BAD_INPUTS:\n        with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\n            tomlkit.parse(s)\n\n\ndef test_valid_ascii_digit_parses():\n    result = tomlkit.parse(GOOD_INPUT).unwrap()\n    assert result == {\"x\": 10}\n",
+     "ok": false,
+     "before": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+     "after": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+     "cases": {
+      "test_non_ascii_digits_rejected": false,
+      "test_valid_ascii_digit_parses": true
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-3": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# Non-ASCII digits that should be rejected by the TOML parser according to the spec.\nINVALID_NUMBERS = [\n    \"x = 1\\u0660\\n\",  # Arabic-Indic digit zero\n    \"x = 0x1\\u0660\\n\",  # hex with Arabic-Indic digit zero\n    \"x = 1.\\u0660\\n\",  # float with Arabic-Indic digit zero\n    \"x = 1e\\u0661\\n\",  # exponent with Arabic-Indic digit one\n    \"x = 1\\uFF10\\n\",  # fullwidth digit zero\n]\n\n@pytest.mark.parametrize(\"text\", INVALID_NUMBERS)\ndef test_non_ascii_digits_raise_parse_error(text):\n    \"\"\"Parsing a TOML document containing a number with a non-ASCII digit should raise ParseError.\"\"\"\n    with pytest.raises(ParseError):\n        tomlkit.parse(text)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:17: in test_non_ascii_digits_raise_parse_error\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "",
+     "cases": {
+      "test_non_ascii_digits_raise_parse_error[x = 0x1\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1.\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1\\u0660\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1\\uff10\\n]": true,
+      "test_non_ascii_digits_raise_parse_error[x = 1e\\u0661\\n]": true
+     },
+     "gained": [
+      "test_non_ascii_digits_raise_parse_error[x = 0x1\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1.\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1\\u0660\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1\\uff10\\n]",
+      "test_non_ascii_digits_raise_parse_error[x = 1e\\u0661\\n]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# The following inputs contain non‑ASCII decimal digits or characters that\n# are not allowed by the TOML v1.0.0 spec but currently get parsed\n# incorrectly.  The parser should reject these inputs.\nBAD_INPUTS = [\n    \"x = 1\\u0660\\n\",      # Arabic‑Indic digit zero in a decimal number\n    \"x = 0x1\\u0660\\n\",    # Arabic‑Indic digit zero in a hexadecimal number\n    \"x = 1.\\u0660\\n\",      # Arabic‑Indic digit zero after a decimal point\n    \"x = 1e\\u0661\\n\",      # Arabic‑Indic digit one in an exponent\n    \"x = 1\\uff10\\n\",      # Full‑width digit zero\n    \"x = 1\\v\",              # Vertical tab after a value\n    \"x = 1\\f\",              # Form feed after a value\n]\n\n# These are valid TOML inputs that should parse successfully.\nGOOD_INPUT = \"x = 10\\n\"\n\n\ndef test_non_ascii_digits_rejected():\n    for s in BAD_INPUTS:\n        with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\n            tomlkit.parse(s)\n\n\ndef test_valid_ascii_digit_parses():\n    result = tomlkit.parse(GOOD_INPUT).unwrap()\n    assert result == {\"x\": 10}\n",
+     "ok": false,
+     "before": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+     "after": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+     "cases": {
+      "test_non_ascii_digits_rejected": false,
+      "test_valid_ascii_digit_parses": true
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 474.9,
+ "steps": 2,
+ "baseline_passed": 809,
+ "usage": {
+  "tokens_in": 8978,
+  "tokens_out": 1427,
+  "tokens_cached": 4488,
+  "calls": 2,
+  "waited": 0,
+  "thinking": 452.5
+ },
+ "patches": {
+  "maintainers": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex f2d235f..1dcaa3a 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -777,6 +777,10 @@ class Parser:\n         if \"_\" in clean:\n             return None\n \n+        # int() and float() accept any Unicode decimal digit, TOML only ASCII digits.\n+        if not clean.isascii():\n+            return None\n+\n         # Special float values must be lowercase in the original token.\n         if clean in (\"inf\", \"nan\") and raw != clean:\n             return None\n",
+  "attempt-1": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex f2d235f..5d31bf7 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -786,6 +786,24 @@ class Parser:\n         ):\n             return None\n \n+        # Ensure all digits are ASCII decimal digits (or allowed hex digits) for integers\n+        if base != 10 or (\".\" not in clean and \"e\" not in clean):\n+            # Strip base prefix for non-decimal numbers before checking digits\n+            clean_digits = clean\n+            if base != 10:\n+                clean_digits = clean[2:]\n+            allowed_digits = set()\n+            if digits == \"[0-9]\":\n+                allowed_digits = set(string.digits)\n+            elif digits == \"[01]\":\n+                allowed_digits = set('01')\n+            elif digits == \"[0-7]\":\n+                allowed_digits = set('01234567')\n+            elif digits == \"[0-9a-f]\":\n+                allowed_digits = set('0123456789abcdef')\n+            # Verify every character in clean_digits is an allowed digit\n+            if any(ch not in allowed_digits for ch in clean_digits):\n+                return None\n         try:\n             return Integer(int(sign + clean, base), trivia, sign + raw)\n         except ValueError:\n",
+  "attempt-2": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex f2d235f..d1349e0 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -747,6 +747,10 @@ class Parser:\n             sign = raw[0]\n             raw = raw[1:]\n \n+        # Reject non-ASCII characters in number tokens\n+        if not raw.isascii():\n+            return None\n+\n         if len(raw) > 1 and (\n             (\n                 raw.startswith(\"0\")\n",
+  "attempt-3": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex f2d235f..9950311 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -774,6 +774,10 @@ class Parser:\n         # Underscores should be surrounded by digits\n         clean = re.sub(f\"(?i)(?<={digits})_(?={digits})\", \"\", raw).lower()\n \n+        # Reject any non‑ASCII decimal digits in the token.\n+        for ch in raw:\n+            if ch.isdecimal() and ch not in \"0123456789\":\n+                return None\n         if \"_\" in clean:\n             return None\n \n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "python-poetry/tomlkit",
+   "number": 727,
+   "title": "Parser accepts non-ASCII digits in numbers, producing wrong values (`1٠` parses as 10)",
+   "body": "tomlkit accepts Unicode decimal digits inside number tokens and converts\nthem with Python semantics, so invalid TOML documents parse successfully —\nin several cases to silently wrong values. TOML numbers consist of ASCII\ndigits only, so all of the following should be rejected.\n\nReproduced on tomlkit 0.15.3:\n\n```python\nimport tomlkit\n\ntomlkit.parse('x = 1\\u0660\\n').unwrap()    # {'x': 10}   (U+0660 ARABIC-INDIC DIGIT ZERO)\ntomlkit.parse('x = 0x1\\u0660\\n').unwrap()  # {'x': 16}\ntomlkit.parse('x = 1.\\u0660\\n').unwrap()   # {'x': 1.0}\ntomlkit.parse('x = 1e\\u0661\\n').unwrap()   # {'x': 10.0}  (U+0661)\ntomlkit.parse('x = 1\\uff10\\n').unwrap()    # {'x': 10}    (U+FF10 FULLWIDTH DIGIT ZERO)\n```\n\nA non-ASCII digit in leading position is rejected (`x = \\u0660` raises\n`UnexpectedCharError`), so the grammar does validate digits — but once an\nASCII digit (or a base prefix, `.`, or exponent marker) has started the\ntoken, subsequent digits are apparently matched by a Unicode-aware class\nand/or converted via Python's `int()`/`float()`, both of which accept all\nUnicode decimal digits.\n\nFor comparison, tomllib rejects every input above, as do the other TOML\nparsers I tested. These are the toml-test cases\n`invalid/integer/arabic-zero-01`, `invalid/integer/arabic-zero-02`,\n`invalid/float/arabic-zero-01`, `invalid/float/arabic-zero-03`, and\n`invalid/float/arabic-zero-04`, which tomlkit currently fails.\n\nRelated, and possibly the same root cause (character classes broader than\nthe spec's): a vertical tab or form feed after a value is accepted as\nwhitespace (`x = 1\\v`, `x = 1\\f`), where the TOML spec allows only space\nand tab.\n\nDisclosure: this report came out of a differential-testing pass across\nseveral TOML parsers, done with AI assistance; every example above was\nreproduced and verified before filing.\n",
+   "url": "https://github.com/python-poetry/tomlkit/issues/727",
+   "base": "87fc86a8d1b4d920a7ed277eaea947c6228729ed",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.73,
+   "kind": "files",
+   "files": [
+    {
+     "path": "tomlkit/items.py",
+     "lines": 2664
+    },
+    {
+     "path": "tomlkit/container.py",
+     "lines": 1378
+    },
+    {
+     "path": "tomlkit/parser.py",
+     "lines": 1312
+    },
+    {
+     "path": "tomlkit/api.py",
+     "lines": 384
+    },
+    {
+     "path": "tomlkit/source.py",
+     "lines": 245
+    },
+    {
+     "path": "tomlkit/exceptions.py",
+     "lines": 234
+    },
+    {
+     "path": "tomlkit/_utils.py",
+     "lines": 169
+    },
+    {
+     "path": "tomlkit/_types.py",
+     "lines": 72
+    },
+    {
+     "path": "tomlkit/__init__.py",
+     "lines": 59
+    },
+    {
+     "path": "tomlkit/toml_file.py",
+     "lines": 59
+    },
+    {
+     "path": "tomlkit/_compat.py",
+     "lines": 20
+    },
+    {
+     "path": "tomlkit/toml_document.py",
+     "lines": 7
+    }
+   ]
+  },
+  {
+   "t": 4.25,
+   "kind": "sealed"
+  },
+  {
+   "t": 6.36,
+   "kind": "baseline",
+   "passed": 809,
+   "failed": 1
+  },
+  {
+   "t": 6.44,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 7.09,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 310.16,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# Non-ASCII digits that should be rejected by the TOML parser according to the spec.\nINVALID_NUMBERS = [\n    \"x = 1\\u0660\\n\",  # Arabic-Indic digit zero\n    \"x = 0x1\\u0660\\n\",  # hex with Arabic-Indic digit zero\n    \"x = 1.\\u0660\\n\",  # float with Arabic-Indic digit zero\n    \"x = 1e\\u0661\\n\",  # exponent with Arabic-Indic digit one\n    \"x = 1\\uFF10\\n\",  # fullwidth digit zero\n]\n\n@pytest.mark.parametrize(\"text\", INVALID_NUMBERS)\ndef test_non_ascii_digits_raise_parse_error(text):\n    \"\"\"Parsing a TOML document containing a number with a non-ASCII digit should raise ParseError.\"\"\"\n    with pytest.raises(ParseError):\n        …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 310.86,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:17: in test_non_ascii_digits_raise_parse_error\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# Non-ASCII digits that should be rejected by the TOML parser according to the spec.\nINVALID_NUMBERS = [\n    \"x = 1\\u0660\\n\",  # Arabic-Indic digit zero\n    \"x = 0x1\\u0660\\n\",  # hex with Arabic-Indic digit zero\n    \"x = 1.\\u0660\\n\",  # float with Arabic-Indic digit zero\n    \"x = 1e\\u0661\\n\",  # exponent with Arabic-Indic digit one\n    \"x = 1\\uFF10\\n\",  # fullwidth digit zero\n]\n\n@pytest.mark.parametrize(\"text\", INVALID_NUMBERS)\ndef test_non_ascii_digits_raise_parse_error(text):\n    \"\"\"Parsing a TOML document containing a number with a non-ASCII digit should raise ParseError.\"\"\"\n    with pytest.raises(ParseError):\n        tomlkit.parse(text)\n"
+  },
+  {
+   "t": 310.9,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 310.97,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 311.62,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 461.09,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# The following inputs contain non‑ASCII decimal digits or characters that\n# are not allowed by the TOML v1.0.0 spec but currently get parsed\n# incorrectly.  The parser should reject these inputs.\nBAD_INPUTS = [\n    \"x = 1\\u0660\\n\",      # Arabic‑Indic digit zero in a decimal number\n    \"x = 0x1\\u0660\\n\",    # Arabic‑Indic digit zero in a hexadecimal number\n    \"x = 1.\\u0660\\n\",      # Arabic‑Indic digit zero after a decimal point\n    \"x = 1e\\u0661\\n\",      # Arabic‑Indic digit one in an exponent\n    \"x = 1\\uff10\\n\",      # Full‑width digit zero\n    \"x = 1\\v\",              # Vertical tab after a value\n    \"x = 1 …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 461.79,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# The following inputs contain non‑ASCII decimal digits or characters that\n# are not allowed by the TOML v1.0.0 spec but currently get parsed\n# incorrectly.  The parser should reject these inputs.\nBAD_INPUTS = [\n    \"x = 1\\u0660\\n\",      # Arabic‑Indic digit zero in a decimal number\n    \"x = 0x1\\u0660\\n\",    # Arabic‑Indic digit zero in a hexadecimal number\n    \"x = 1.\\u0660\\n\",      # Arabic‑Indic digit zero after a decimal point\n    \"x = 1e\\u0661\\n\",      # Arabic‑Indic digit one in an exponent\n    \"x = 1\\uff10\\n\",      # Full‑width digit zero\n    \"x = 1\\v\",              # Vertical tab after a value\n    \"x = 1\\f\",              # Form feed after a value\n]\n\n# These are valid TOML inputs that should parse successfully.\nGOOD_INPUT = \"x = 10\\n\"\n\n\ndef test_non_ascii_digits_rejected():\n    for s in BAD_INPUTS:\n        with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\n            tomlkit.parse(s)\n\n\ndef test_valid_ascii_digit_parses():\n    result = tomlkit.parse(GOOD_INPUT).unwrap()\n    assert result == {\"x\": 10}\n"
+  },
+  {
+   "t": 461.83,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 461.83,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 463.19,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 463.57,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?"
+  },
+  {
+   "t": 464.61,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 464.61,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 465.97,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:17: in test_non_ascii_digits_raise_parse_error\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 466.35,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?"
+  },
+  {
+   "t": 469.29,
+   "kind": "suite",
+   "broke": [
+    "tests.test_api::test_load_from_file_object[0.5.0]",
+    "tests.test_api::test_original_string_and_dumped_string_are_equal[0.5.0]",
+    "tests.test_api::test_parse_can_parse_valid_toml_files[0.5.0]",
+    "tests.test_api::test_parsed_document_are_properly_json_representable[0.5.0]",
+    "tests.test_items::test_hex_octal_and_bin_integers_are_supported",
+    "tests.test_items::test_inf_and_nan_are_supported",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[+inf-inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[+nan-nan]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[-inf--inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[-nan-nan]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[inf-inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[nan-nan]",
+    "tests.test_toml_document::test_toml_document_with_dotted_keys",
+    "tests.test_toml_document::test_toml_document_with_dotted_keys_inside_table"
+   ],
+   "review": [],
+   "kept": 795
+  },
+  {
+   "t": 469.29,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 470.69,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 471.07,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?"
+  },
+  {
+   "t": 472.12,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 472.12,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 473.49,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 473.86,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nUse context-manager form instead?\ntest_goldseam_repro.py:24: in test_non_ascii_digits_rejected\n    with pytest.raises(UnexpectedCharError, msg=f\"Input {s!r} should be rejected\"):\nE   TypeError: Unexpected keyword arguments passed to pytest.raises: msg\nE   Use context-manager form instead?"
+  },
+  {
+   "t": 474.9,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 474.9,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  },
+  {
+   "t": 474.9,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "fails",
+   "reason": "14 of the project's tests passed before the fix and fail with it."
+  },
+  {
+   "t": 474.9,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  },
+  {
+   "t": 474.9,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  }
+ ],
+ "case": "tomlkit-727",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": false,
+   "claimed": false
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-3": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

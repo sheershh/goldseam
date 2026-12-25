@@ -10,6 +10,7 @@ import difflib
 import posixpath
 import re
 import shlex
+import warnings
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
@@ -21,6 +22,7 @@ TEST_PATH = re.compile(r"(^|/)(tests?|testing)(/|$)|(^|/)(test_[^/]*|[^/]*_test|
 # A reproduction that dies this way is a broken test, not evidence of the bug.
 BROKEN_TEST = re.compile(
     r"\b(SyntaxError|IndentationError|ImportError|ModuleNotFoundError|NameError|fixture '[^']+' not found)\b"
+    r"|Unexpected keyword arguments passed to pytest\."
 )
 
 LOCATION = re.compile(r"^(\S+\.py):\d+: ", re.MULTILINE)
@@ -195,16 +197,21 @@ class Workspace:
 
     # Gates
 
-    def gate_reproduction(self, code: str) -> Gate:
-        """Pass only if the test fails, twice, on untouched code, for a reason that is not the test's own fault."""
-        gate = self._try_reproduction(code)
+    def gate_reproduction(self, code: str, strict: bool = False) -> Gate:
+        """Pass only if the test fails, twice, on untouched code, for a reason that is not the test's own fault.
+
+        `strict` is for tests that will judge other people's fixes: every test function must fail, because one that
+        passes on the broken code either proves nothing or asserts the bug.
+        """
+        gate = _flaws(code) if strict else None
+        gate = gate or self._try_reproduction(code, strict)
         if gate.ok:
             self.repro_code = code
         elif self.repro_code:
             write_file(self.box, REPRO, self.repro_code)
         return gate
 
-    def _try_reproduction(self, code: str) -> Gate:
+    def _try_reproduction(self, code: str, strict: bool = False) -> Gate:
         write_file(self.box, REPRO, code)
         with self._pristine():
             first, second = self.run_repro(), self.run_repro()
@@ -219,6 +226,13 @@ class Workspace:
             return Gate(False, "The test itself is broken, so its failure proves nothing.", broken[0][-1500:])
         if first.failed.keys() != second.failed.keys():
             return Gate(False, "The test gives different results on each run.", first.out[-800:])
+        idle = sorted({_function(n) for n in first.passed} - {_function(n) for n in first.failed})
+        if strict and idle:
+            return Gate(
+                False,
+                f"These pass on the unfixed code, so they do not show the bug: {', '.join(idle[:6])}. Remove them, and "
+                "check that nothing in the file expects the buggy behaviour.",
+            )
         return Gate(True, "The test fails on the unfixed code.", next(iter(first.failed.values()))[-1500:])
 
     def gate_repair(self) -> Gate:
@@ -355,6 +369,21 @@ class _Stash:
     def __exit__(self, *_: object) -> None:
         if self.held and not self.box.sh(f"cd {REPO} && git stash pop -q").ok:
             raise RuntimeError("Could not restore the current edits.")
+
+
+def _function(name: str) -> str:
+    return name.rpartition("::")[2].partition("[")[0]
+
+
+def _flaws(code: str) -> Gate | None:
+    """Mistakes Python itself warns about, such as an unknown escape in a string."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            compile(code, "test", "exec", dont_inherit=True)
+    except (SyntaxError, SyntaxWarning, DeprecationWarning, ValueError) as exc:
+        return Gate(False, "The test itself is broken, so its failure proves nothing.", str(exc))
+    return None
 
 
 def _own_fault(message: str) -> bool:

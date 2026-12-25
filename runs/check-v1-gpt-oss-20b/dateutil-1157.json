@@ -1,0 +1,506 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "dateutil/dateutil",
+  "number": 1157,
+  "title": "relativedelta.relativedelta returns False when checked for inequality with None",
+  "body": "```python\r\n    print(\"timeUntilRun\", timeUntilRun)\r\n    print(\"type(timeUntilRun)\", type(timeUntilRun))\r\n    print(\"timeUntilRun != None\", timeUntilRun != None)\r\n    print(\"timeUntilRun is not None\", timeUntilRun is not None)\r\n    print(\"timeUntilRun == None\", timeUntilRun == None)\r\n    print(\"timeUntilRun is None\", timeUntilRun is  None)\r\n```\r\n\r\nOutput:\r\n```\r\ntimeUntilRun relativedelta(hours=+1, minutes=+54, seconds=+4, microseconds=+560945)\r\ntype(timeUntilRun) <class 'dateutil.relativedelta.relativedelta'>\r\ntimeUntilRun != None False\r\ntimeUntilRun is not None True\r\ntimeUntilRun == None False\r\ntimeUntilRun is None False\r\n```\r\n\r\nYes, you read that right. `timeUntilRun` is neither equal to None nor not equal to None.",
+  "url": "https://github.com/dateutil/dateutil/issues/1157",
+  "base": "bc90ab44491154ec38b6b5b4d8ec11fb25b434d0",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T16:50:07+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_not_equal_none():\n    rd = relativedelta(hours=1)\n    # The relativedelta instance should not be equal to None\n    assert rd != None\n",
+   "evidence": "assert relativedelta(hours=+1) != None\ntest_goldseam_repro.py:8: in test_relativedelta_not_equal_none\n    assert rd != None\nE   assert relativedelta(hours=+1) != None",
+   "steps": 3,
+   "seconds": 302.6,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_none_comparison():\n    rd = relativedelta(hours=1)\n    # A relativedelta instance should not be equal to None\n    assert (rd == None) is False\n    # and should not be unequal to None\n    assert (rd != None) is True\n    # The identity checks should behave as expected\n    assert rd is None is False\n    assert rd is not None is True\n",
+   "evidence": "assert (relativedelta(hours=+1) != None) is True\ntest_goldseam_repro.py:10: in test_relativedelta_none_comparison\n    assert (rd != None) is True\nE   assert (relativedelta(hours=+1) != None) is True",
+   "steps": 1,
+   "seconds": 108.5,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_not_equal_none():\n    rd = relativedelta(hours=1)\n    # The relativedelta instance should not be equal to None\n    assert rd != None\n",
+     "ok": true,
+     "before": "assert relativedelta(hours=+1) != None\ntest_goldseam_repro.py:8: in test_relativedelta_not_equal_none\n    assert rd != None\nE   assert relativedelta(hours=+1) != None",
+     "after": "",
+     "cases": {
+      "test_relativedelta_not_equal_none": true
+     },
+     "gained": [
+      "test_relativedelta_not_equal_none"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_none_comparison():\n    rd = relativedelta(hours=1)\n    # A relativedelta instance should not be equal to None\n    assert (rd == None) is False\n    # and should not be unequal to None\n    assert (rd != None) is True\n    # The identity checks should behave as expected\n    assert rd is None is False\n    assert rd is not None is True\n",
+     "ok": false,
+     "before": "assert (relativedelta(hours=+1) != None) is True\ntest_goldseam_repro.py:10: in test_relativedelta_none_comparison\n    assert (rd != None) is True\nE   assert (relativedelta(hours=+1) != None) is True",
+     "after": "assert relativedelta(hours=+1) is None\ntest_goldseam_repro.py:12: in test_relativedelta_none_comparison\n    assert rd is None is False\nE   assert relativedelta(hours=+1) is None",
+     "cases": {
+      "test_relativedelta_none_comparison": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-2": {
+   "verdict": "fails",
+   "reason": "1 of the project's tests passed before the fix and fail with it.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_not_equal_none():\n    rd = relativedelta(hours=1)\n    # The relativedelta instance should not be equal to None\n    assert rd != None\n",
+     "ok": true,
+     "before": "assert relativedelta(hours=+1) != None\ntest_goldseam_repro.py:8: in test_relativedelta_not_equal_none\n    assert rd != None\nE   assert relativedelta(hours=+1) != None",
+     "after": "",
+     "cases": {
+      "test_relativedelta_not_equal_none": true
+     },
+     "gained": [
+      "test_relativedelta_not_equal_none"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_none_comparison():\n    rd = relativedelta(hours=1)\n    # A relativedelta instance should not be equal to None\n    assert (rd == None) is False\n    # and should not be unequal to None\n    assert (rd != None) is True\n    # The identity checks should behave as expected\n    assert rd is None is False\n    assert rd is not None is True\n",
+     "ok": false,
+     "before": "assert (relativedelta(hours=+1) != None) is True\ntest_goldseam_repro.py:10: in test_relativedelta_none_comparison\n    assert (rd != None) is True\nE   assert (relativedelta(hours=+1) != None) is True",
+     "after": "assert relativedelta(hours=+1) is None\ntest_goldseam_repro.py:12: in test_relativedelta_none_comparison\n    assert rd is None is False\nE   assert relativedelta(hours=+1) is None",
+     "cases": {
+      "test_relativedelta_none_comparison": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [
+    "tests.test_relativedelta.RelativeDeltaTest::testInequalityUnsupportedType"
+   ],
+   "review": [],
+   "notes": [],
+   "detail": "AssertionError: False is not <tests._common.NotAValueClass object at 0x7fdf90beb620>\ntests/test_relativedelta.py:321: in testInequalityUnsupportedType\n    self.assertIs(relativedelta(hours=3) == NotAValue, NotAValue)\nE   AssertionError: False is not <tests._common.NotAValueClass object at 0x7fdf90beb620>"
+  },
+  "attempt-3": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_not_equal_none():\n    rd = relativedelta(hours=1)\n    # The relativedelta instance should not be equal to None\n    assert rd != None\n",
+     "ok": true,
+     "before": "assert relativedelta(hours=+1) != None\ntest_goldseam_repro.py:8: in test_relativedelta_not_equal_none\n    assert rd != None\nE   assert relativedelta(hours=+1) != None",
+     "after": "",
+     "cases": {
+      "test_relativedelta_not_equal_none": true
+     },
+     "gained": [
+      "test_relativedelta_not_equal_none"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_none_comparison():\n    rd = relativedelta(hours=1)\n    # A relativedelta instance should not be equal to None\n    assert (rd == None) is False\n    # and should not be unequal to None\n    assert (rd != None) is True\n    # The identity checks should behave as expected\n    assert rd is None is False\n    assert rd is not None is True\n",
+     "ok": false,
+     "before": "assert (relativedelta(hours=+1) != None) is True\ntest_goldseam_repro.py:10: in test_relativedelta_none_comparison\n    assert (rd != None) is True\nE   assert (relativedelta(hours=+1) != None) is True",
+     "after": "assert relativedelta(hours=+1) is None\ntest_goldseam_repro.py:12: in test_relativedelta_none_comparison\n    assert rd is None is False\nE   assert relativedelta(hours=+1) is None",
+     "cases": {
+      "test_relativedelta_none_comparison": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 536.0,
+ "steps": 4,
+ "baseline_passed": 4857,
+ "usage": {
+  "tokens_in": 7296,
+  "tokens_out": 1554,
+  "tokens_cached": 4994,
+  "calls": 4,
+  "waited": 0,
+  "thinking": 408.5
+ },
+ "patches": {
+  "maintainers": "diff --git a/src/dateutil/relativedelta.py b/src/dateutil/relativedelta.py\nindex cd323a5..ce71562 100644\n--- a/src/dateutil/relativedelta.py\n+++ b/src/dateutil/relativedelta.py\n@@ -564,9 +564,6 @@ class relativedelta(object):\n             self.microsecond,\n         ))\n \n-    def __ne__(self, other):\n-        return not self.__eq__(other)\n-\n     def __div__(self, other):\n         try:\n             reciprocal = 1 / float(other)\n",
+  "attempt-2": "diff --git a/src/dateutil/relativedelta.py b/src/dateutil/relativedelta.py\nindex cd323a5..4d60a6c 100644\n--- a/src/dateutil/relativedelta.py\n+++ b/src/dateutil/relativedelta.py\n@@ -519,7 +519,7 @@ class relativedelta(object):\n \n     def __eq__(self, other):\n         if not isinstance(other, relativedelta):\n-            return NotImplemented\n+            return False\n         if self.weekday or other.weekday:\n             if not self.weekday or not other.weekday:\n                 return False\n@@ -565,7 +565,10 @@ class relativedelta(object):\n         ))\n \n     def __ne__(self, other):\n-        return not self.__eq__(other)\n+        eq = self.__eq__(other)\n+        if eq is NotImplemented:\n+            return NotImplemented\n+        return not eq\n \n     def __div__(self, other):\n         try:\n",
+  "attempt-3": "diff --git a/src/dateutil/relativedelta.py b/src/dateutil/relativedelta.py\nindex cd323a5..8d39a6a 100644\n--- a/src/dateutil/relativedelta.py\n+++ b/src/dateutil/relativedelta.py\n@@ -565,7 +565,10 @@ class relativedelta(object):\n         ))\n \n     def __ne__(self, other):\n-        return not self.__eq__(other)\n+        eq = self.__eq__(other)\n+        if eq is NotImplemented:\n+            return NotImplemented\n+        return not eq\n \n     def __div__(self, other):\n         try:\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "dateutil/dateutil",
+   "number": 1157,
+   "title": "relativedelta.relativedelta returns False when checked for inequality with None",
+   "body": "```python\r\n    print(\"timeUntilRun\", timeUntilRun)\r\n    print(\"type(timeUntilRun)\", type(timeUntilRun))\r\n    print(\"timeUntilRun != None\", timeUntilRun != None)\r\n    print(\"timeUntilRun is not None\", timeUntilRun is not None)\r\n    print(\"timeUntilRun == None\", timeUntilRun == None)\r\n    print(\"timeUntilRun is None\", timeUntilRun is  None)\r\n```\r\n\r\nOutput:\r\n```\r\ntimeUntilRun relativedelta(hours=+1, minutes=+54, seconds=+4, microseconds=+560945)\r\ntype(timeUntilRun) <class 'dateutil.relativedelta.relativedelta'>\r\ntimeUntilRun != None False\r\ntimeUntilRun is not None True\r\ntimeUntilRun == None False\r\ntimeUntilRun is None False\r\n```\r\n\r\nYes, you read that right. `timeUntilRun` is neither equal to None nor not equal to None.",
+   "url": "https://github.com/dateutil/dateutil/issues/1157",
+   "base": "bc90ab44491154ec38b6b5b4d8ec11fb25b434d0",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.76,
+   "kind": "files",
+   "files": [
+    {
+     "path": "src/dateutil/rrule.py",
+     "lines": 1740
+    },
+    {
+     "path": "src/dateutil/parser/_parser.py",
+     "lines": 1613
+    },
+    {
+     "path": "src/dateutil/tz/tz.py",
+     "lines": 1472
+    },
+    {
+     "path": "src/dateutil/tz/_tzfile.py",
+     "lines": 1428
+    },
+    {
+     "path": "src/dateutil/relativedelta.py",
+     "lines": 599
+    },
+    {
+     "path": "src/dateutil/tz/_common.py",
+     "lines": 419
+    },
+    {
+     "path": "src/dateutil/parser/isoparser.py",
+     "lines": 416
+    },
+    {
+     "path": "src/dateutil/tz/win.py",
+     "lines": 370
+    },
+    {
+     "path": "src/dateutil/zoneinfo/__init__.py",
+     "lines": 233
+    },
+    {
+     "path": "src/dateutil/_tzdata_impl.py",
+     "lines": 147
+    },
+    {
+     "path": "src/dateutil/tz/_tzpath.py",
+     "lines": 104
+    },
+    {
+     "path": "src/dateutil/easter.py",
+     "lines": 89
+    },
+    {
+     "path": "src/dateutil/tz/_factories.py",
+     "lines": 80
+    },
+    {
+     "path": "src/dateutil/utils.py",
+     "lines": 71
+    },
+    {
+     "path": "src/dateutil/parser/__init__.py",
+     "lines": 61
+    },
+    {
+     "path": "src/dateutil/tz/__init__.py",
+     "lines": 60
+    },
+    {
+     "path": "setup.py",
+     "lines": 58
+    },
+    {
+     "path": "src/dateutil/_common.py",
+     "lines": 43
+    },
+    {
+     "path": "src/dateutil/zoneinfo/rebuild.py",
+     "lines": 42
+    },
+    {
+     "path": "src/dateutil/__init__.py",
+     "lines": 26
+    },
+    {
+     "path": "src/dateutil/tzwin.py",
+     "lines": 2
+    }
+   ]
+  },
+  {
+   "t": 6.04,
+   "kind": "sealed"
+  },
+  {
+   "t": 43.66,
+   "kind": "baseline",
+   "passed": 4857,
+   "failed": 3
+  },
+  {
+   "t": 43.77,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 44.11,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 169.11,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "__eq__",
+    "path": "src/dateutil/relativedelta.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 169.16,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "src/dateutil/relativedelta.py:520:    def __eq__(self, other):\nsrc/dateutil/relativedelta.py:568:        return not self.__eq__(other)\n"
+  },
+  {
+   "t": 182.71,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "path": "src/dateutil/relativedelta.py",
+    "start": 500,
+    "end": 540
+   },
+   "thought": ""
+  },
+  {
+   "t": 182.76,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/dateutil/relativedelta.py, lines 500 to 540 of 599\n  500  \n  501          return self.__class__(years=int(self.years * f),\n  502                               months=int(self.months * f),\n  503                               days=int(self.days * f),\n  504                               hours=int(self.hours * f),\n  505                               minutes=int(self.minutes * f),\n  506                               seconds=int(self.seconds * f),\n  507                               microseconds=int(self.microseconds * f),\n  508                               leapdays=self.leapdays,\n  509                               year=self.year,\n  510                               month=self.month,\n  511                               day=self.day,\n  512                               weekday=self.weekday,\n  513                               hour=self.hour,\n  514                               minute=self.minute,\n  515                               second=self.second,\n  516                               microsecond=self.microsecond)\n  517  \n  518      __rmul__ = __mul__\n  519  \n  520      def __eq__(self, other):\n  521          if not isinstance(other, relativedelta):\n  522              return NotImplemented\n  523          if self.weekday or other.weekday:\n  524              if not self.weekday or not other.weekday:\n  525                  return False\n  526              if self.weekday.weekday != other.weekday.weekday:\n  527                  return False\n  528              n1, n2 = self.weekday.n, other.weekday.n\n  529              if n1 != n2 and not ((not n1 or n1 == 1) and (not n2 or n2 ="
+  },
+  {
+   "t": 345.48,
+   "kind": "tool",
+   "step": 3,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_not_equal_none():\n    rd = relativedelta(hours=1)\n    # The relativedelta instance should not be equal to None\n    assert rd != None\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 346.33,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert relativedelta(hours=+1) != None\ntest_goldseam_repro.py:8: in test_relativedelta_not_equal_none\n    assert rd != None\nE   assert relativedelta(hours=+1) != None",
+   "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_not_equal_none():\n    rd = relativedelta(hours=1)\n    # The relativedelta instance should not be equal to None\n    assert rd != None\n"
+  },
+  {
+   "t": 346.38,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 346.49,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 346.84,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 454.11,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_none_comparison():\n    rd = relativedelta(hours=1)\n    # A relativedelta instance should not be equal to None\n    assert (rd == None) is False\n    # and should not be unequal to None\n    assert (rd != None) is True\n    # The identity checks should behave as expected\n    assert rd is None is False\n    assert rd is not None is True\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 454.96,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert (relativedelta(hours=+1) != None) is True\ntest_goldseam_repro.py:10: in test_relativedelta_none_comparison\n    assert (rd != None) is True\nE   assert (relativedelta(hours=+1) != None) is True",
+   "code": "import pytest\nfrom dateutil.relativedelta import relativedelta\n\n\ndef test_relativedelta_none_comparison():\n    rd = relativedelta(hours=1)\n    # A relativedelta instance should not be equal to None\n    assert (rd == None) is False\n    # and should not be unequal to None\n    assert (rd != None) is True\n    # The identity checks should behave as expected\n    assert rd is None is False\n    assert rd is not None is True\n"
+  },
+  {
+   "t": 455.01,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 455.01,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 456.76,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 457.25,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "assert relativedelta(hours=+1) is None\ntest_goldseam_repro.py:12: in test_relativedelta_none_comparison\n    assert rd is None is False\nE   assert relativedelta(hours=+1) is None"
+  },
+  {
+   "t": 476.03,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 4857
+  },
+  {
+   "t": 476.03,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 477.83,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 478.31,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "assert relativedelta(hours=+1) is None\ntest_goldseam_repro.py:12: in test_relativedelta_none_comparison\n    assert rd is None is False\nE   assert relativedelta(hours=+1) is None"
+  },
+  {
+   "t": 515.28,
+   "kind": "suite",
+   "broke": [
+    "tests.test_relativedelta.RelativeDeltaTest::testInequalityUnsupportedType"
+   ],
+   "review": [],
+   "kept": 4856
+  },
+  {
+   "t": 515.28,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 516.99,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 517.47,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "assert relativedelta(hours=+1) is None\ntest_goldseam_repro.py:12: in test_relativedelta_none_comparison\n    assert rd is None is False\nE   assert relativedelta(hours=+1) is None"
+  },
+  {
+   "t": 535.96,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 4857
+  },
+  {
+   "t": 535.96,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  },
+  {
+   "t": 535.96,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "fails",
+   "reason": "1 of the project's tests passed before the fix and fail with it."
+  },
+  {
+   "t": 535.96,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  }
+ ],
+ "case": "dateutil-1157",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-2": {
+   "right": false,
+   "claimed": false
+  },
+  "attempt-3": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

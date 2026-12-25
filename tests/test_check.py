@@ -69,9 +69,15 @@ def test_a_break_counts_even_without_new_tests(work):
     assert report.verdict == "fails"
 
 
-def test_disagreement_is_unclear(work):
+def test_disagreement_without_a_third_test_is_unclear(work):
     report, _, _ = judge(work, patch(work, GOOD), TEST, GUESS)
     assert report.verdict == "unclear"
+
+
+def test_a_third_test_settles_a_disagreement(work):
+    fix = patch(work, GOOD)
+    assert judge(work, fix, TEST, GUESS, OTHER)[0].verdict == "holds"
+    assert judge(work, fix, TEST, GUESS, GUESS)[0].verdict == "fails"
 
 
 def test_one_test_is_not_enough(work):
@@ -220,3 +226,29 @@ def test_a_partial_fix_says_which_part_is_missing(work):
     assert report.exams[0].cases == {"test_default": True, "test_first_of_none": False}
     run = {"reports": {"fix": asdict(report)}, "issue": ISSUE.as_dict(), "seconds": 9, "model": "m"}
     assert "| test\\_first\\_of\\_none | Fails |" in summary.page(run)
+
+
+def test_a_test_that_asserts_the_bug_is_refused(work):
+    bug = TEST + "\ndef test_now():\n    assert last([], 5) is None\n"
+    report, events, _ = judge(work, patch(work, GOOD), bug, TEST, OTHER)
+    gates = [e for e in events if e["kind"] == "gate"]
+    assert "test_now" in gates[0]["reason"]
+    assert report.verdict == "holds"
+
+
+@pytest.mark.parametrize(
+    "line", ["assert last([], 5) == '\\%'", "import pytest; pytest.raises(ValueError, msg='x').__enter__()"]
+)
+def test_a_test_with_its_own_mistake_is_refused(work, line):
+    gate = work.gate_reproduction(f"from tiny import last\n\ndef test_x():\n    {line}\n", strict=True)
+    assert not gate.ok
+    assert "itself is broken" in gate.reason
+
+
+def test_a_review_can_correct_a_test_but_not_disarm_it(work):
+    work.checkout = work.install = lambda: None
+    fix = {"fix": patch(work, GOOD)}
+    for review, kept in ((TEST, TEST), ("def test_x():\n    assert True\n", GUESS)):
+        llm = Script(("write_test", {"code": GUESS}))
+        llm.review = review
+        assert check(ISSUE, fix, work, llm, lambda _: None)["exams"][0].test == kept

@@ -62,18 +62,25 @@ def split(patch: str) -> tuple[str, list[str], list[str]]:
 
 
 def write_exams(
-    issue: Issue, work: Workspace, llm: LLM, emit: Callable, limits: Limits | None, files: list, tries: int = 3
+    issue: Issue,
+    work: Workspace,
+    llm: LLM,
+    emit: Callable,
+    limits: Limits | None,
+    files: list,
+    numbers: range,
+    needed: int,
 ) -> list[Attempt]:
     """Tests that fail on the original code, each from an attempt that knows nothing of the others."""
     done: list[Attempt] = []
-    for n in range(1, tries + 1):
+    for n in numbers:
         work.reset()
         emit("attempt", n=n)
         exam = Agent(issue, work, llm, emit, limits, files, goal="test").run()
         exam.n = n
         done.append(exam)
         emit("attempt_end", n=n, verdict=exam.verdict, reason=exam.reason)
-        if len(proven(done)) == NEEDED:
+        if len(proven(done)) == needed:
             break
     return done
 
@@ -127,15 +134,20 @@ def _decide(exams: list[Exam], broke: list[str], kept: int) -> tuple[str, str]:
     if len(exams) < NEEDED:
         return "unclear", f"Only {len(exams)} of the {NEEDED} tests needed could be written for this issue."
     good = sum(e.ok for e in exams)
-    if good == len(exams):
-        return "holds", f"{good} separate tests of the bug pass with the fix, and so do {kept} of the project's tests."
-    if good == 0 and any(e.gained for e in exams):
+    bad = len(exams) - good
+    if good >= NEEDED:
+        note = f" {bad} other test does not." if bad else ""
+        return (
+            "holds",
+            f"{good} separate tests of the bug pass with the fix, and so do {kept} of the project's tests.{note}",
+        )
+    if bad >= NEEDED and any(e.gained for e in exams if not e.ok):
         return "fails", (
             "The fix does part of what the issue asks. "
-            f"Each of the {len(exams)} separate tests still finds something it does not do."
+            f"{bad} of the {len(exams)} separate tests still find something it does not do."
         )
-    if good == 0:
-        return "fails", f"{len(exams)} separate tests of the bug still fail with the fix applied."
+    if bad >= NEEDED:
+        return "fails", f"{bad} of the {len(exams)} separate tests of the bug still fail with the fix applied."
     return "unclear", "The separate tests disagree about whether the bug is gone."
 
 
@@ -178,7 +190,7 @@ def check(
     reports: dict[str, Report] = {}
     try:
         files = prepare(work, emit)
-        exams = write_exams(issue, work, llm, emit, limits, files, tries)
+        exams = write_exams(issue, work, llm, emit, limits, files, range(1, tries + 1), NEEDED)
         errors = [e.reason for e in exams if e.verdict == "error"]
         for name, patch in patches.items():
             emit("fix", name=name)
@@ -186,6 +198,14 @@ def check(
             if report.verdict == "unclear" and errors and len(proven(exams)) < NEEDED:
                 report.verdict, report.reason = "error", f"The model could not finish the tests. {errors[-1]}"[:400]
             reports[name] = report
+        torn = [name for name, r in reports.items() if len(r.exams) == NEEDED and r.verdict == "unclear"]
+        if torn:
+            # Two tests disagree, so a third one decides. Its author is not told why it is needed.
+            n = len(exams) + 1
+            exams += write_exams(issue, work, llm, emit, limits, files, range(n, n + 1), 1)
+            for name in torn if len(proven(exams)) > NEEDED else []:
+                emit("fix", name=name)
+                reports[name] = grade(work, patches[name], exams, emit)
     except (LLMError, RuntimeError) as exc:
         for name in patches.keys() - reports.keys():
             reports[name] = Report("error", str(exc)[:400])

@@ -38,6 +38,8 @@ def show(event: dict) -> None:
             print(
                 f"{t}  fix {event['patch']} {'passes' if event['ok'] else 'fails'} the test from attempt {event['test']}"
             )
+        case "review":
+            print(f"{t}  review: {'test corrected' if event['changed'] else 'test kept as it was'}")
         case "exam":
             print(f"{t}  the fix {'passes' if event['ok'] else 'fails'} the test from attempt {event['test']}")
         case "suite":
