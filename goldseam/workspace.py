@@ -146,9 +146,13 @@ class Workspace:
 
     def passes(self, test: str) -> bool:
         """Whether the code as it stands passes a given reproduction test."""
-        write_file(self.box, REPRO, test)
-        run = self.run_repro()
+        run = self.sit(test)
         return bool(run.passed) and not run.failed
+
+    def sit(self, test: str) -> TestRun:
+        """Runs a reproduction test against the code as it stands."""
+        write_file(self.box, REPRO, test)
+        return self.run_repro()
 
     # Tests
 
@@ -225,8 +229,7 @@ class Workspace:
         if repro.failed or not repro.passed:
             detail = next(iter(repro.failed.values()), repro.out)
             return Gate(False, "The reproduction test still fails.", detail[-1800:])
-        suite = self.run_suite()
-        regressed = sorted(self.baseline.passed - suite.passed)
+        regressed, suite = self.regressions()
         if regressed:
             detail = "\n".join(suite.failed.get(n, f"{n} did not run")[-700:] for n in regressed[:3])
             return Gate(
@@ -235,6 +238,14 @@ class Workspace:
         return Gate(
             True, f"The reproduction passes and all {len(self.baseline.passed)} earlier passing tests still pass."
         )
+
+    def regressions(self, confirm: bool = False) -> tuple[list[str], TestRun]:
+        """Tests that passed before and do not pass now. `confirm` runs them again, so one unlucky run is not a break."""
+        suite = self.run_suite()
+        lost = self.baseline.passed - suite.passed
+        if lost and confirm and suite.code != 124:
+            lost -= self.run_suite().passed
+        return sorted(lost), suite
 
     def _pristine(self):
         return _Stash(self.box)
@@ -251,6 +262,22 @@ class Workspace:
             f"cd {REPO} && git grep -nIF -e {shlex.quote(query)} -- {shlex.quote(rel)} | cut -c1-200 | head -40"
         )
         return res.out or "No matches. The search is for exact text, so try a shorter phrase."
+
+    def mentioned(self, text: str, budget: int) -> str:
+        """The source around names the issue mentions, so the model need not spend steps finding them."""
+        found, used = [], 0
+        for name in names_in(text)[:12]:
+            pattern = shlex.quote(rf"^[[:space:]]*(async +)?(def|class) +{name}([^A-Za-z0-9_]|$)")
+            hits = self.box.sh(f"cd {REPO} && git grep -nIE -e {pattern} -- '*.py' | head -20").out.splitlines()
+            places = [h.split(":", 2)[:2] for h in hits if h.count(":") >= 2]
+            places = [(p, int(n)) for p, n in places if n.isdigit() and not is_test_path(p)]
+            for path, line in places[:2]:
+                block = self.read(path, max(1, line - 2), line + 45)
+                if used + len(block) > budget:
+                    continue
+                found.append(block)
+                used += len(block)
+        return "\n\n".join(found)
 
     def read(self, path: str, start: int = 1, end: int | None = None, span: int = 140) -> str:
         rel = safe_path(path)
@@ -336,6 +363,13 @@ def _own_fault(message: str) -> bool:
         return False
     where = LOCATION.findall(message)
     return not where or where[-1].endswith(posixpath.basename(REPRO))
+
+
+def names_in(text: str) -> list[str]:
+    """Identifiers an issue is likely about: called, dotted or in backticks, most mentioned first."""
+    parts = re.findall(r"`([^`\n]{2,80})`|\b([A-Za-z_][\w.]*)\s*\(|\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)", text)
+    names = [n for groups in parts for g in groups for n in re.findall(r"[A-Za-z_]\w{2,}", g)]
+    return sorted(dict.fromkeys(names), key=lambda n: -names.count(n))
 
 
 def safe_path(path: str) -> str:

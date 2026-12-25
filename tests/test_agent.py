@@ -24,6 +24,9 @@ class Script:
     def __init__(self, *calls):
         self.calls, self.seen = list(calls), []
 
+    def usage(self):
+        return {}
+
     def chat(self, messages, tools=None, max_tokens=0):
         self.seen.append((messages[-1]["content"], [t["function"]["name"] for t in tools or []]))
         if not tools:

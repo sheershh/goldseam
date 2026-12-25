@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+from . import check as checking
 from .agent import Limits
 from .github import Issue
 from .jury import solve
@@ -58,6 +59,42 @@ def repair(
     }
 
 
+def inspect(
+    issue: Issue,
+    patches: dict[str, str],
+    llm: LLM,
+    sandbox: str = "vercel",
+    limits: Limits | None = None,
+    on_event: Callable[[dict], None] = lambda _: None,
+    tries: int = 3,
+) -> dict:
+    """Checks fixes written elsewhere. The tests are written once and used for all of them."""
+    events: list[dict] = []
+
+    def emit(event: dict) -> None:
+        events.append(event)
+        on_event(event)
+
+    emit({"t": 0, "kind": "issue", **issue.as_dict()})
+    box = open_sandbox(sandbox, lifetime((limits or Limits()).seconds, tries))
+    try:
+        found = checking.check(issue, patches, Workspace(box, issue.repo, issue.base), llm, emit, limits, tries)
+    finally:
+        box.close()
+    return {
+        "mode": "check",
+        "issue": issue.as_dict(),
+        "model": llm.model,
+        "provider": llm.provider,
+        "finished": datetime.now(UTC).isoformat(timespec="seconds"),
+        **found,
+        "exams": [asdict(e) for e in found["exams"]],
+        "reports": {name: asdict(r) for name, r in found["reports"].items()},
+        "patches": patches,
+        "events": events,
+    }
+
+
 def hidden_test_judge(case: dict) -> Callable[[Sandbox, Workspace], dict]:
     """Scores a patch with the maintainers' own tests, which the agent never sees.
 
@@ -80,6 +117,20 @@ def hidden_test_judge(case: dict) -> Callable[[Sandbox, Workspace], dict]:
         }
 
     return judge
+
+
+def known_fixes(case: dict, recorded: dict | None) -> tuple[dict[str, str], dict[str, dict]]:
+    """Fixes for a benchmark case whose worth is already known, and what is known of each.
+
+    The maintainers' fix is right. Every recorded attempt was marked with their hidden tests.
+    """
+    patches, truth = {"maintainers": case["maintainer_diff"]}, {"maintainers": {"right": True, "claimed": True}}
+    for a in recorded["outcome"]["attempts"] if recorded else []:
+        if a["patch"]:
+            name = f"attempt-{a['n']}"
+            patches[name] = a["patch"]
+            truth[name] = {"right": a["judge"]["solved"], "claimed": a["verdict"] == "verified"}
+    return patches, truth
 
 
 def save(run: dict, path: Path) -> None:
