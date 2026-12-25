@@ -72,7 +72,7 @@ export default function Player({ run, live = false }: { run: Run; live?: boolean
       const p = poseAt(run, step.i), narrow = window.innerWidth < 820;
       // While the agent works on one shard, move in on it. Otherwise show the whole bowl.
       const face = p.flow ? "blow" : p.bug ?? p.target ?? null, focus = typeof face === "number" ? 0.8 : 0;
-      setPose({ ...p, seed, dusk: 1, face, focus, gallery: -1, x: 0.24, y: narrow ? -0.1 : focus ? 0.12 : 0.06, size: focus ? 1.75 : 0.95, word: 0 });
+      setPose({ ...p, seed, dusk: 1, face, focus, gallery: -1, moment: -1, lean: 0, x: 0.24, y: narrow ? -0.1 : focus ? 0.12 : 0.06, size: focus ? 1.75 : 0.95 });
     }
     const row = list.current?.children[at] as HTMLElement | undefined;
     // Scroll only the list, never the page, so reading is not interrupted.

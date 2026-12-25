@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   title: { default: "Goldseam: bug fixes that come with proof", template: "%s | Goldseam" },
   description: "An agent that reads a GitHub issue, proves the bug exists, repairs it, and proves the repair.",
 };
-export const viewport: Viewport = { themeColor: "#04050c" };
+export const viewport: Viewport = { themeColor: "#0d0a08" };
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (

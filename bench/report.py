@@ -32,6 +32,10 @@ if left := len(cases) - len(runs):
         f"{left} runs were lost when the benchmark removed their containers after two hours. They count as not fixed here, and are being run again on the same version with only that limit changed.",
         "",
     ]
+lines += [
+    "Three runs were made twice: tomlkit #727, soupsieve #314 and werkzeug #3356. The benchmark's own two-hour limit had removed the containers of the first ones before they finished. Only that limit was changed.",
+    "",
+]
 lines += ["| Issue | Goldseam says | Hidden tests | Attempts | Minutes |", "|---|---|---|---|---|"]
 for name, c in cases.items():
     label = f"{c['repo'].split('/')[1]} #{c['issue']}"

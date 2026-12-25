@@ -54,6 +54,8 @@ export function poseAt(run: Pick<Run, "events" | "verdict" | "judge">, upTo: num
       }
     }
     if (e.kind === "gate" && e.gate === "reproduction" && e.ok) pose.spread = 0.62;
+    // A repair that is turned down falls apart again.
+    if (e.kind === "gate" && e.gate === "repair" && !e.ok) pose.spread = 0.78;
     if (e.kind === "edit" && e.path) {
       pose.spread = 0.36;
       pose.bug = shardOf(chunks, e.path, lineOf(e.diff));

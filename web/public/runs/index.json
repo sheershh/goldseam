@@ -1,16 +1,35 @@
 {
  "model": "gpt-oss-20b",
  "total": 15,
- "ran": 12,
- "claimed": 9,
- "solved": 7,
+ "ran": 15,
+ "claimed": 10,
+ "solved": 8,
  "alone": {
-  "claimed": 7,
+  "claimed": 8,
   "solved": 5
  },
- "proven": 12,
- "featured": "cachetools-440",
+ "proven": 15,
+ "featured": "tomlkit-727",
  "runs": [
+  {
+   "id": "tomlkit-727",
+   "repo": "python-poetry/tomlkit",
+   "number": 727,
+   "title": "Parser accepts non-ASCII digits in numbers, producing wrong values (`1٠` parses as 10)",
+   "url": "https://github.com/python-poetry/tomlkit/issues/727",
+   "verdict": "verified",
+   "judge": {
+    "solved": true,
+    "passed": 5,
+    "needed": 5,
+    "broke": 0
+   },
+   "steps": 58,
+   "seconds": 7046.9,
+   "attempts": 3,
+   "merged": "2026-12-04",
+   "model": "gpt-oss-20b"
+  },
   {
    "id": "cachetools-440",
    "repo": "tkem/cachetools",
@@ -237,6 +256,44 @@
    "seconds": 1567.8,
    "attempts": 3,
    "merged": "2026-10-30",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "soupsieve-314",
+   "repo": "facelessuser/soupsieve",
+   "number": 314,
+   "title": ":has(~ b) matches an element after b",
+   "url": "https://github.com/facelessuser/soupsieve/issues/314",
+   "verdict": "reproduced",
+   "judge": {
+    "solved": false,
+    "passed": 0,
+    "needed": 3,
+    "broke": 1
+   },
+   "steps": 87,
+   "seconds": 13724.9,
+   "attempts": 3,
+   "merged": "2026-10-12",
+   "model": "gpt-oss-20b"
+  },
+  {
+   "id": "werkzeug-3356",
+   "repo": "pallets/werkzeug",
+   "number": 3356,
+   "title": "UnicodeDecodeError when null in request.args",
+   "url": "https://github.com/pallets/werkzeug/issues/3356",
+   "verdict": "unconfirmed",
+   "judge": {
+    "solved": false,
+    "passed": 0,
+    "needed": 1,
+    "broke": 0
+   },
+   "steps": 48,
+   "seconds": 7135.8,
+   "attempts": 3,
+   "merged": "2026-12-23",
    "model": "gpt-oss-20b"
   }
  ]

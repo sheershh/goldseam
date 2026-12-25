@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRef } from "react";
-import { conclusion, type Summary } from "@/lib/run";
+import { clock, conclusion, type Summary } from "@/lib/run";
 import { useGalleryIndex } from "@/lib/stage";
 
 /** With 3D, scrolling walks past the bowls and names the one in front. Without it, this is a plain grid of pictures. */
@@ -14,7 +14,7 @@ export default function Shelf({ runs, title }: { runs: Summary[]; title: string 
     window.scrollTo({ top: top + (s.offsetHeight - window.innerHeight) * (i / Math.max(1, runs.length - 1)) });
   };
   return (
-    <section className="shelf" id="runs" data-scene ref={ref} style={{ "--n": runs.length } as React.CSSProperties}>
+    <section className="shelf" id="runs" data-scene="shelf" ref={ref} style={{ "--n": runs.length } as React.CSSProperties}>
       <div className="walk">
         <h2>{title}</h2>
         <ul className="bowls">
@@ -26,8 +26,9 @@ export default function Shelf({ runs, title }: { runs: Summary[]; title: string 
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`/bowls/${r.id}.webp`} alt="" width={360} height={300} loading="lazy" />
                   <span className="name">{r.repo.split("/")[1]} #{r.number}</span>
-                  <span className="title">{r.title}</span>
+                  <span className="title">{r.title.replaceAll("`", "")}</span>
                   <span className={c.mended ? "state good" : "state"}>{c.label}</span>
+                  <span className="facts">{`${r.attempts} ${r.attempts === 1 ? "attempt" : "attempts"} in ${clock(r.seconds)}`}</span>
                 </Link>
               </li>
             );

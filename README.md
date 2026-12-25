@@ -20,11 +20,11 @@ The model proposes tests and edits. Whether they count is decided by ordinary co
 The benchmark is 15 real issues from public Python projects, fixed by their maintainers between August and December 2026. The model is gpt-oss-20b, an open model, running on the CPU of GitHub's free runners. Each fix is marked with the maintainers' own tests, which the agent never sees.
 
 <!-- results -->
-**7 of 15 bugs fixed**, counting only fixes that Goldseam claimed and that also pass the maintainers' hidden tests. It claimed 9 fixes, so 2 of its claims were wrong.
+**8 of 15 bugs fixed**, counting only fixes that Goldseam claimed and that also pass the maintainers' hidden tests. It claimed 10 fixes, so 2 of its claims were wrong.
 
-With a single attempt and no cross-checking, the same runs give 5 fixed out of 7 claimed.
+With a single attempt and no cross-checking, the same runs give 5 fixed out of 8 claimed.
 
-3 runs were lost when the benchmark removed their containers after two hours. They count as not fixed here, and are being run again on the same version with only that limit changed.
+Three runs were made twice: tomlkit #727, soupsieve #314 and werkzeug #3356. The benchmark's own two-hour limit had removed the containers of the first ones before they finished. Only that limit was changed.
 
 | Issue | Goldseam says | Hidden tests | Attempts | Minutes |
 |---|---|---|---|---|
@@ -38,11 +38,11 @@ With a single attempt and no cross-checking, the same runs give 5 fixed out of 7
 | [parse #274](https://github.com/r1chardj0n3s/parse/issues/274) | Fixed | Pass | 3 | 112 |
 | [prettytable #474](https://github.com/prettytable/prettytable/issues/474) | Fixed | Fail | 3 | 26 |
 | [python-dotenv #699](https://github.com/theskumar/python-dotenv/issues/699) | Fixed | Pass | 2 | 21 |
-| [soupsieve #314](https://github.com/facelessuser/soupsieve/issues/314) | Run lost | – | – | – |
+| [soupsieve #314](https://github.com/facelessuser/soupsieve/issues/314) | Bug proven, no fix | – | 3 | 229 |
 | [soupsieve #338](https://github.com/facelessuser/soupsieve/issues/338) | Fixed | Pass | 3 | 31 |
-| [tomlkit #727](https://github.com/python-poetry/tomlkit/issues/727) | Run lost | – | – | – |
+| [tomlkit #727](https://github.com/python-poetry/tomlkit/issues/727) | Fixed | Pass | 3 | 117 |
 | [tomlkit #743](https://github.com/python-poetry/tomlkit/issues/743) | Fixed | Pass | 3 | 58 |
-| [werkzeug #3356](https://github.com/pallets/werkzeug/issues/3356) | Run lost | – | – | – |
+| [werkzeug #3356](https://github.com/pallets/werkzeug/issues/3356) | Not confirmed | Fail | 3 | 119 |
 <!-- /results -->
 
 How to read these numbers:

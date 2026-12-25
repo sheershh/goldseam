@@ -2,13 +2,14 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import Beam from "./scene/Beam";
 import Bowl from "./scene/Bowl";
-import Fluid from "./scene/Fluid";
 import Gallery from "./scene/Gallery";
 import Pool from "./scene/Pool";
 import Post from "./scene/Post";
 import { damp, makeShared, type Shared } from "./scene/shared";
 import Sparks from "./scene/Sparks";
+import { getPose } from "@/lib/stage";
 
 /** A small lit room, baked once into the reflections used by the glaze and the seams. It dims at dusk. */
 function Studio({ shared }: { shared: Shared }) {
@@ -28,18 +29,26 @@ function Studio({ shared }: { shared: Shared }) {
     };
     panel(0xfff4e2, 9, [-5, 5.5, 3.5], 5, 4);
     panel(0xffffff, 7, [6.5, 1.8, 1.5], 0.9, 7);
-    panel(0xdfe8ff, 2.2, [1, 3, -8], 6, 2.4);
+    panel(0xe6fff4, 5, [1, 3, -8], 6, 2.4);
     panel(0x0b0f0d, 1, [0, -6, 0], 14, 14);
     const pm = new THREE.PMREMGenerator(gl);
     const target = pm.fromScene(room, 0.03);
     scene.environment = target.texture;
     return () => { scene.environment = null; target.dispose(); pm.dispose(); };
   }, [gl, scene]);
-  useFrame(({ clock }) => {
+  const lamp = useRef<THREE.PointLight>(null), at = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ clock, camera, pointer, viewport }, raw) => {
+    // The visitor carries a small light. It hangs in front of the bowl, under the pointer.
+    at.set(pointer.x * viewport.width * 0.42, pointer.y * viewport.height * 0.42 + 0.15, 1.5);
+    if (lamp.current) {
+      lamp.current.position.lerp(at, 1 - Math.exp(-6 * Math.min(raw, 0.05)));
+      lamp.current.intensity = (getPose().gallery >= 0 ? 0.7 : 2.4) * shared.dusk.value;
+      shared.lamp.value.copy(lamp.current.position).setZ(0.75).applyMatrix4(camera.matrixWorldInverse);
+    }
     const n = shared.dusk.value;
-    scene.environmentIntensity = THREE.MathUtils.lerp(1, 0.75, n);
+    scene.environmentIntensity = THREE.MathUtils.lerp(1, 0.42, n);
     if (sun.current) sun.current.intensity = 1.6 * (1 - n);
-    if (moon.current) moon.current.intensity = 0.8 * n;
+    if (moon.current) moon.current.intensity = 2.4 * n;
     if (fire.current) {
       // The gold is its own light while it runs.
       const flicker = 0.85 + 0.15 * Math.sin(clock.elapsedTime * 17) * Math.sin(clock.elapsedTime * 11.3);
@@ -50,7 +59,8 @@ function Studio({ shared }: { shared: Shared }) {
   return (
     <>
       <directionalLight ref={sun} position={[-4, 6, 3]} color="#fff2dc" />
-      <directionalLight ref={moon} position={[3, 3.5, -5]} color="#7fa8ff" intensity={0} />
+      <directionalLight ref={moon} position={[3, 3.5, -5]} color="#bcd0ff" intensity={0} />
+      <pointLight ref={lamp} color="#ffe2b8" intensity={0} distance={5} />
       <pointLight ref={fire} color="#ff8a2a" intensity={0} distance={6} />
     </>
   );
@@ -69,8 +79,8 @@ function World() {
     <>
       <Studio shared={shared} />
       <primitive object={shared.group}><Bowl shared={shared} /></primitive>
-      <Fluid shared={shared} />
       <Sparks shared={shared} />
+      <Beam shared={shared} />
       <Gallery shared={shared} />
       <Pool shared={shared} />
       <Post shared={shared} />

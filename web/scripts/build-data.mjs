@@ -60,7 +60,9 @@ const claimed = runs.filter((r) => r.verdict === "verified");
 // The front page tells one real run. Prefer a solved one that shows the full arc in few steps.
 // It has to be one of the blind cases, with a summary short enough to read there.
 const tidy = (id) => { const { summary } = JSON.parse(fs.readFileSync(path.join(out, `${id}.json`), "utf8")); return summary.length < 620 && !summary.includes("```"); };
-const featured = solved.filter((r) => r.id !== "python-dotenv-699" && tidy(r.id)).sort((a, b) => a.steps - b.steps)[0]?.id ?? runs[0]?.id ?? null;
+// A run where a repair was turned down before one held shows the most, so those come first.
+const stumbled = (id) => JSON.parse(fs.readFileSync(path.join(out, `${id}.json`), "utf8")).events.some((e) => e.kind === "gate" && e.gate === "repair" && !e.ok);
+const featured = solved.filter((r) => r.id !== "python-dotenv-699" && tidy(r.id)).sort((a, b) => Number(stumbled(b.id)) - Number(stumbled(a.id)) || a.steps - b.steps)[0]?.id ?? runs[0]?.id ?? null;
 const index = {
   model, total: cases.length, ran: runs.length, claimed: claimed.length, solved: solved.length, alone,
   proven: runs.filter((r) => ["verified", "unconfirmed", "reproduced"].includes(r.verdict)).length, featured,

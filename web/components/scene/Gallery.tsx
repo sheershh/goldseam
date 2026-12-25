@@ -43,7 +43,7 @@ export default function Gallery({ shared }: { shared: Shared }) {
   const refs = useRef<(THREE.Group | null)[]>([]);
   const reveal = useRef(0);
   const mats = useMemo(() => {
-    const plain = glazeUniforms(shared.dusk), hurt = glazeUniforms(shared.dusk);
+    const plain = glazeUniforms(shared), hurt = glazeUniforms(shared);
     hurt.uBug.value = 1; hurt.uGlow.value = 0.9;
     return { glaze: glazeMaterial(plain), hurt: glazeMaterial(hurt), clay: new THREE.MeshStandardMaterial({ color: 0x8d7f70, roughness: 0.95, side: THREE.DoubleSide }) };
   }, [shared]);
@@ -75,8 +75,9 @@ export default function Gallery({ shared }: { shared: Shared }) {
       const ease = 1 - Math.exp(-7 * dt), y = size.width < 820 ? 0.27 : 0.1;
       g.position.x += (d * GAP + (1 - reveal.current) * 7 - g.position.x) * ease;
       g.position.z += (-Math.min(far, 4) * 0.7 - g.position.z) * ease;
-      g.position.y = y;
+      g.position.y = y + (exhibits[i].spread > 0.3 ? 0.14 : 0); g.rotation.x = 0.22;
       g.scale.setScalar(shared.group.scale.x * (exhibits[i].spread > 0.3 ? 0.86 : 1));
+      g.rotation.order = "XYZ";
       if (!calm) g.rotation.y += dt * (0.1 + 0.25 * Math.max(0, 1 - far));
     });
   });

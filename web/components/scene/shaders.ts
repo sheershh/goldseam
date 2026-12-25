@@ -1,4 +1,4 @@
-/** The studio every gold surface reflects. Written once so the blob, seams and pool agree. */
+/** The studio every gold surface reflects. Written once so the seams and pool agree. */
 export const STUDIO = /* glsl */ `
 uniform float uDusk;
 vec3 studio(vec3 d) {
@@ -7,7 +7,7 @@ vec3 studio(vec3 d) {
   float strip = smoothstep(0.10, 0.02, abs(d.x - 0.72)) * smoothstep(-0.35, 0.1, d.y) * smoothstep(0.95, 0.5, d.y);
   float back = smoothstep(0.8, 0.95, dot(d, normalize(vec3(0.2, 0.35, -1.0))));
   vec3 day = c + vec3(1.0, 0.97, 0.9) * key * 3.2 + vec3(1.0) * strip * 2.6 + vec3(0.9, 1.0, 0.95) * back * 1.8;
-  vec3 night = vec3(0.012, 0.018, 0.017) + vec3(0.55, 0.75, 0.8) * (strip * 0.7 + back * 0.5) + vec3(1.0, 0.8, 0.55) * key * 0.5;
+  vec3 night = vec3(0.018, 0.014, 0.011) + vec3(0.62, 0.7, 0.86) * (strip * 0.7 + back * 0.5) + vec3(1.0, 0.8, 0.55) * key * 0.5;
   return mix(day, night, uDusk);
 }
 `;
@@ -58,8 +58,8 @@ export const poolShader = {
       vec4 mirror = texture2D(tDiffuse, uv);
       float fres = 0.16 + 0.84 * pow(1.0 - max(dot(n, v), 0.0), 3.0);
       vec3 sky = studio(reflect(-v, n));
-      vec3 base = mix(uTint, vec3(0.0015, 0.002, 0.006), uDusk) * (0.72 + 0.5 * n.x + 0.3 * n.z);
-      vec3 col = mix(base, mix(base * 1.15, sky * mix(uTint * 1.5, vec3(0.12, 0.14, 0.24), uDusk), 0.35), fres);
+      vec3 base = mix(uTint, vec3(0.011, 0.008, 0.006), uDusk) * (0.72 + 0.5 * n.x + 0.3 * n.z);
+      vec3 col = mix(base, mix(base * 1.15, sky * mix(uTint * 1.5, vec3(0.5), uDusk), 0.35), fres);
       col = mix(col, mirror.rgb, mirror.a * mix(0.35 + 0.5 * fres, 0.5 + 0.45 * fres, uDusk));
       float a = smoothstep(3.6, 0.9, length(vW.xz * vec2(1.0, 1.25)));
       gl_FragColor = vec4(col, a * a);

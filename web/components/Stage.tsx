@@ -26,10 +26,8 @@ export default function Stage() {
   }, []);
   useEffect(() => {
     const probe = document.createElement("canvas").getContext("webgl2");
-    // The liquid is worked out on the graphics chip, which needs float textures.
-    const able = Boolean(probe?.getExtension("EXT_color_buffer_float"));
-    setOk(able);
-    if (able) document.body.dataset.gl = "on";
+    setOk(Boolean(probe));
+    if (probe) document.body.dataset.gl = "on";
     probe?.getExtension("WEBGL_lose_context")?.loseContext();
   }, []);
   return <div className="stage" aria-hidden="true">{ok && <Quiet><Scene paused={covered} /></Quiet>}</div>;

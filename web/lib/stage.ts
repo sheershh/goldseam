@@ -20,8 +20,6 @@ export type Pose = {
   x: number;
   y: number;
   size: number;
-  /** 1 while the gold spells the name. */
-  word: number;
   /** 0 is daylight, 1 is the kiln at night, where gold is the only thing that shines. */
   dusk: number;
   /** Shard to turn towards the viewer, or "blow" for the point where the bowl was struck. */
@@ -30,27 +28,36 @@ export type Pose = {
   focus: number;
   /** Position along the row of finished bowls, or -1 when only one bowl is shown. */
   gallery: number;
+  /** Tips the bowl towards the viewer, to show the inside. */
+  lean: number;
+  /** Which stop of the replay is on screen, or -1 outside it. */
+  moment: number;
   /** A posed picture for browsers without 3D: no pool, no drift. */
   still: boolean;
 };
 
 export const REST: Pose = {
-  seed: 1, spread: 1, flow: 0, read: [], target: null, bug: null, pulse: 0, x: 0.2, y: 0, size: 1, word: 0,
-  dusk: 1, face: null, focus: 0, gallery: -1, still: false,
+  seed: 1, spread: 1, flow: 0, read: [], target: null, bug: null, pulse: 0, x: 0.2, y: 0, size: 1,
+  dusk: 1, face: null, focus: 0, gallery: -1, lean: 0, moment: -1, still: false,
 };
 export type Exhibit = { seed: number; spread: number; flow: number; bug: number | null };
 
 let pose: Pose = REST;
 let etch: Etch[] = [];
 let exhibits: Exhibit[] = [];
+/** What the visitor has done to the bowl on the first screen. */
+export type Act = "whole" | "broken" | "mended";
+let act: Act = "whole";
 const listeners = new Set<() => void>();
 const tell = () => listeners.forEach((f) => f());
 export const getPose = () => pose;
 export function setPose(next: Partial<Pose>) {
   pose = { ...pose, ...next };
-  if (typeof document !== "undefined") document.body.dataset.mood = pose.gallery >= 0 ? "gallery" : pose.word > 0.5 ? "word" : "night";
+  if (typeof document !== "undefined") document.body.dataset.mood = pose.gallery >= 0 ? "gallery" : "night";
   tell();
 }
+export const getAct = () => act;
+export function setAct(next: Act) { act = next; tell(); }
 export function setEtch(next: Etch[]) { etch = next; tell(); }
 export function setExhibits(next: Exhibit[]) { exhibits = next; tell(); }
 const subscribe = (f: () => void) => {
@@ -61,4 +68,6 @@ const none: never[] = [];
 export const useSeed = () => useSyncExternalStore(subscribe, () => pose.seed, () => REST.seed);
 export const useEtch = () => useSyncExternalStore(subscribe, () => etch, () => none);
 export const useExhibits = () => useSyncExternalStore(subscribe, () => exhibits, () => none);
+export const useAct = () => useSyncExternalStore(subscribe, () => act, () => "whole" as Act);
+export const useMoment = () => useSyncExternalStore(subscribe, () => Math.max(0, pose.moment), () => 0);
 export const useGalleryIndex = () => useSyncExternalStore(subscribe, () => Math.max(0, Math.round(pose.gallery)), () => 0);

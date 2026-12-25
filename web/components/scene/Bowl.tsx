@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { buildBowl } from "@/lib/fracture";
 import { crack, shimmer } from "@/lib/sound";
-import { getPose, useEtch, useSeed } from "@/lib/stage";
+import { getAct, getPose, setAct, useEtch, useSeed } from "@/lib/stage";
 import { etchAtlas, glazeMaterial, glazeUniforms, goldMaterial } from "./materials";
 import { calm, damp, drop, geometry, placeShard, type Shared } from "./shared";
 
@@ -21,7 +21,7 @@ export default function Bowl({ shared }: { shared: Shared }) {
     const shards = order.map((i, rank) => {
       const s = bowl.shards[i];
       const center = new THREE.Vector3(...s.center), out = new THREE.Vector3(...s.out);
-      const u = glazeUniforms(shared.dusk);
+      const u = glazeUniforms(shared);
       // Lettering runs level round the bowl, and follows the wall upwards.
       const side = new THREE.Vector3(out.z, 0, -out.x);
       if (side.lengthSq() < 0.01) side.set(1, 0, 0);
@@ -65,6 +65,7 @@ export default function Bowl({ shared }: { shared: Shared }) {
 
   const refs = useRef<(THREE.Group | null)[]>([]);
   const seamRef = useRef<THREE.Mesh>(null);
+  const opened = useRef(0);
   const born = useRef(-1), placed = useRef(false), strike = useRef<THREE.Vector2 | null>(null);
   useEffect(() => { born.current = -1; }, [parts]);
   useEffect(() => {
@@ -96,14 +97,14 @@ export default function Bowl({ shared }: { shared: Shared }) {
       tmp.spin += gap * ease;
     } else if (pose.still) tmp.spin = 0.5;
     else if (!calm) tmp.spin += dt * (pose.flow > 0.5 ? 0.22 : 0.09);
-    const lean = faced ? THREE.MathUtils.clamp(Math.atan2(faced.out.y, Math.hypot(faced.out.x, faced.out.z)), -1, 0.4) * pose.focus : 0;
+    const lean = faced ? THREE.MathUtils.clamp(Math.atan2(faced.out.y, Math.hypot(faced.out.x, faced.out.z)), -1, 0.4) * pose.focus + pose.lean * (1 - pose.focus) : pose.lean;
     tmp.tilt = THREE.MathUtils.lerp(tmp.tilt, lean, ease);
     g.rotation.set(tmp.tilt, tmp.spin, 0);
 
     // Place: beside the words, or with the chosen shard at the point the words are about.
     shared.focus = THREE.MathUtils.lerp(shared.focus, faced ? pose.focus : 0, ease);
     const fit = pose.still ? 1 : narrow ? 0.6 : THREE.MathUtils.clamp((viewport.width / 5.6) ** 1.5, 0.6, 1.12);
-    g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, pose.size * fit * (1 - 0.2 * Math.min(pose.spread, 1) * (1 - pose.focus)), ease));
+    g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, pose.size * fit * (1 - 0.2 * pose.spread * (1 - pose.focus)), ease));
     const px = viewport.width * (narrow ? 0 : pose.x), py = viewport.height * (pose.y + (narrow && !pose.still ? (pose.gallery >= 0 ? 0.05 : 0.2) : 0));
     tmp.aim.set(px, py, 0);
     if (faced) {
@@ -112,19 +113,19 @@ export default function Bowl({ shared }: { shared: Shared }) {
     }
     if (pose.gallery >= 0) { const d = -pose.gallery; tmp.aim.x += d * GAP; tmp.aim.z -= Math.min(Math.abs(d), 4) * 0.7; }
     g.position.lerp(tmp.aim, ease);
-    g.visible = pose.gallery < 4 && pose.spread < 5;
+    g.visible = pose.gallery < 4;
     g.updateMatrixWorld();
 
     // The bowl is whole for a moment, then breaks, starting where it was struck.
-    const age = pose.still || calm || pose.word ? 99 : t - born.current;
+    const age = pose.still || calm ? 99 : t - born.current;
     tmp.cast.setFromCamera(strike.current ?? pointer, camera);
     tmp.cast.ray.applyMatrix4(tmp.inv.copy(g.matrixWorld).invert());
-    const blow = strike.current && !calm && !pose.word && pose.gallery <= 0.5 && tmp.cast.ray.distanceSqToPoint(tmp.at.set(0, 0, 0)) < 1.9;
+    const blow = strike.current && !calm && pose.gallery <= 0.5 && tmp.cast.ray.distanceSqToPoint(tmp.at.set(0, 0, 0)) < 1.9;
     let worst = 0, burst = 0;
     parts.shards.forEach((s, i) => {
       const node = refs.current[i];
       if (!node) return;
-      const goal = age < 0.9 + s.near * 0.16 ? 0 : pose.spread, opening = goal > s.apart;
+      const goal = age < 0.3 + s.near * 0.16 ? 0 : pose.spread, opening = goal > s.apart;
       const stiff = opening ? 34 : 9 + s.near * 5;
       const off = tmp.cast.ray.distanceSqToPoint(tmp.at.copy(s.center).addScaledVector(s.out, s.apart * 0.5));
       if (blow) s.speed += 9 * Math.exp(-off * 1.6) + 1.2;
@@ -143,7 +144,8 @@ export default function Bowl({ shared }: { shared: Shared }) {
       s.u.uHeat.value = shared.heat;
       shared.shardAt[i]?.copy(node.position);
     });
-    if (blow) { crack(1); drop(shared, g.position.x, g.position.z, t, 1.6); } else if (age > 0.85 && age < 1.1 && burst > 1) crack(0.8);
+    if (blow) { if (pose.lean > 0.4 && getAct() !== "broken") setAct("broken"); crack(1); drop(shared, g.position.x, g.position.z, t, 1.6); } else if (burst > 2.2 && opened.current < 0.05 && !pose.still) crack(0.8);
+    opened.current = worst;
     strike.current = null;
 
     // Gold may not run until the pieces have actually met.
