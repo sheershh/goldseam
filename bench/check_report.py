@@ -2,6 +2,8 @@
 
 A fix counts as right when it is the maintainers' own or passed their hidden tests. The rules
 were fixed before the full run: "can't tell" and errors are never counted as correct answers.
+
+With --today, the recorded test results are judged again by the current decision rule. Nothing is rerun.
 """
 
 from __future__ import annotations
@@ -12,13 +14,18 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from goldseam.check import Exam, _decide
 
-def main(folder: str) -> None:
+
+def main(folder: str, today: bool = False) -> None:
     runs = [json.loads(p.read_text()) for p in sorted(Path(folder).glob("*.json"))]
     groups: dict[str, Counter] = {k: Counter() for k in ("maintainers", "right", "wrong, claimed", "wrong, unfinished")}
     for run in runs:
         row = []
         for name, report in run["reports"].items():
+            if today and report["verdict"] != "error":
+                exams = [Exam(**e) for e in report["exams"]]
+                report["verdict"] = _decide(exams, report["broke"], 0)[0]
             fact = run["truth"][name]
             kind = "right" if fact["right"] else "wrong, claimed" if fact["claimed"] else "wrong, unfinished"
             groups["maintainers" if name == "maintainers" else kind][report["verdict"]] += 1
@@ -31,4 +38,4 @@ def main(folder: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], "--today" in sys.argv)

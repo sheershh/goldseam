@@ -79,15 +79,33 @@ To follow a run live in the browser, run `uv run goldseam --sandbox docker serve
 | Result | When |
 |---|---|
 | Holds | Two tests now pass, and nothing that passed before fails |
-| Does not hold | A test that passed before now fails, or two new tests still fail |
-| Can't tell | The tests disagree and a third could not settle it, or two valid tests could not be written |
+| Does not hold | One of the project's own tests passed before and now fails |
+| Can't tell | Two new tests still fail, the tests disagree, or two valid tests could not be written. The tests are shown so you can read them |
 
 ```sh
 uv run goldseam --sandbox docker check --pr https://github.com/owner/repo/pull/123
 uv run goldseam --sandbox docker check https://github.com/owner/repo/issues/12 --patch fix.diff
 ```
 
-It works on public Python repositories. Its accuracy has not been measured yet.
+It works on public Python repositories.
+
+### How accurate it is
+
+Not accurate enough to rely on yet. It was run twice on the 15 benchmark issues, against 46 fixes already known to be right or wrong. This is the second run, which took a median of 17 minutes per issue on a free CPU runner:
+
+| | Holds | Can't tell | Does not hold |
+|---|---|---|---|
+| 34 right fixes | 24 | 10 | 0 |
+| 5 wrong fixes that looked finished | 4 | 1 | 0 |
+| 7 wrong fixes that were unfinished | 1 | 0 | 6 |
+
+- "Holds" was correct for 24 of 29 fixes and it missed most of the convincing wrong ones, which is the case that matters most.
+- Four of the five convincing wrong fixes do what the issue text says and passed. They count as wrong because the maintainers' tests expect something the issue does not mention, such as "-" for an empty cell. Tests written from the issue alone cannot catch that.
+- All 6 rejections came from the project's own tests, which any CI run would also catch.
+- The table uses the current decision rule on the recorded test results. During the run itself, two failing new tests were enough to reject a fix, and that rejected 10 right fixes and only 1 more wrong one. The rule was changed after seeing this.
+- The tool was adjusted using these same issues, so expect lower numbers on new ones.
+
+Both runs are in `runs/check-v1-gpt-oss-20b` and `runs/check-v2-gpt-oss-20b`, with the verdicts given at the time. `uv run python bench/check_report.py <folder>` scores them, and `--today` applies the current rule.
 
 To run it on every pull request that says "Fixes #12", add this workflow and a `GROQ_API_KEY` secret:
 

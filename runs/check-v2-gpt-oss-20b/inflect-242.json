@@ -1,0 +1,417 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "jaraco/inflect",
+  "number": 242,
+  "title": "number_to_words leaks IndexError instead of NumOutOfRangeError for huge inputs",
+  "body": "Hi,\n\nFound via an adversarial test pass on `inflect/__init__.py` against the main branch (version `7.5.1.dev33+g262a247d2`).\n\n`engine().number_to_words(n)` is documented to raise `NumOutOfRangeError` for out-of-range inputs (the exception is imported and advertised). For numbers requiring magnitude index >= 12 (roughly 10^36 and above), instead of that documented exception, an uncaught `IndexError: list index out of range` leaks from `tenfn` at `inflect/__init__.py:3699`.\n\n## Minimal repro\n\n```python\nimport inflect\np = inflect.engine()\np.number_to_words(10**40)\n# Expected: raises NumOutOfRangeError\n# Actual: IndexError: list index out of range\n#         from tenfn -> mill[mindex] (inflect/__init__.py:3699)\n```\n\nSame failure mode at `10**36`, `10**40`, and `10**100` (all parametrized in my probe; all three exhibit the same IndexError).\n\n## Why it matters\n\nLibrary users who wrap calls in `try: ... except NumOutOfRangeError` (which is the documented contract) will not catch `IndexError`. Their code will crash unexpectedly when given a number above the supported range.\n\n## Suggested fix\n\nEither expand the `mill` table to cover larger magnitudes (probably impractical past a point), or guard `mill[mindex]` in `tenfn` with a magnitude-bounds check that raises `NumOutOfRangeError` when the magnitude would exceed `len(mill) - 1`.\n\nHappy to send a PR if helpful. Thanks for the library.",
+  "url": "https://github.com/jaraco/inflect/issues/242",
+  "base": "646bec1e4a7c1bdfe03db866f7ae3bf0d0dc5d7b",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T20:37:43+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport inflect\n\n# Test that number_to_words raises NumOutOfRangeError for numbers beyond supported range\n# These numbers require a magnitude index >= 12 (i.e., 10^36 and larger).\n\n@pytest.mark.parametrize(\"huge_num\", [10**36, 10**40, 10**100])\ndef test_number_to_words_raises_num_out_of_range(huge_num):\n    p = inflect.engine()\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(huge_num)\n",
+   "evidence": "IndexError: list index out of range\ntest_goldseam_repro.py:11: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(huge_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+   "steps": 2,
+   "seconds": 507.5,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport inflect\nfrom inflect import engine, NumOutOfRangeError\n\n# Numbers that trigger the out-of-range condition in the library.\n# The current implementation leaks an IndexError for these values.\n# The test checks that the documented NumOutOfRangeError is raised.\n\n@pytest.mark.parametrize(\n    \"big_num\",\n    [10**36, 10**40, 10**100],\n)\ndef test_number_to_words_raises_num_out_of_range(big_num):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(big_num)\n",
+   "evidence": "IndexError: list index out of range\ntest_goldseam_repro.py:16: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(big_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+   "steps": 2,
+   "seconds": 209.0,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 245 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport inflect\n\n# Test that number_to_words raises NumOutOfRangeError for numbers beyond supported range\n# These numbers require a magnitude index >= 12 (i.e., 10^36 and larger).\n\n@pytest.mark.parametrize(\"huge_num\", [10**36, 10**40, 10**100])\ndef test_number_to_words_raises_num_out_of_range(huge_num):\n    p = inflect.engine()\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(huge_num)\n",
+     "ok": true,
+     "before": "IndexError: list index out of range\ntest_goldseam_repro.py:11: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(huge_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+     "after": "",
+     "cases": {
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[1000000000000000000000000000000000000]": true
+     },
+     "gained": [
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]",
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport inflect\nfrom inflect import engine, NumOutOfRangeError\n\n# Numbers that trigger the out-of-range condition in the library.\n# The current implementation leaks an IndexError for these values.\n# The test checks that the documented NumOutOfRangeError is raised.\n\n@pytest.mark.parametrize(\n    \"big_num\",\n    [10**36, 10**40, 10**100],\n)\ndef test_number_to_words_raises_num_out_of_range(big_num):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(big_num)\n",
+     "ok": true,
+     "before": "IndexError: list index out of range\ntest_goldseam_repro.py:16: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(big_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+     "after": "",
+     "cases": {
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[1000000000000000000000000000000000000]": true
+     },
+     "gained": [
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]",
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 245 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport inflect\n\n# Test that number_to_words raises NumOutOfRangeError for numbers beyond supported range\n# These numbers require a magnitude index >= 12 (i.e., 10^36 and larger).\n\n@pytest.mark.parametrize(\"huge_num\", [10**36, 10**40, 10**100])\ndef test_number_to_words_raises_num_out_of_range(huge_num):\n    p = inflect.engine()\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(huge_num)\n",
+     "ok": true,
+     "before": "IndexError: list index out of range\ntest_goldseam_repro.py:11: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(huge_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+     "after": "",
+     "cases": {
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[1000000000000000000000000000000000000]": true
+     },
+     "gained": [
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]",
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport inflect\nfrom inflect import engine, NumOutOfRangeError\n\n# Numbers that trigger the out-of-range condition in the library.\n# The current implementation leaks an IndexError for these values.\n# The test checks that the documented NumOutOfRangeError is raised.\n\n@pytest.mark.parametrize(\n    \"big_num\",\n    [10**36, 10**40, 10**100],\n)\ndef test_number_to_words_raises_num_out_of_range(big_num):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(big_num)\n",
+     "ok": true,
+     "before": "IndexError: list index out of range\ntest_goldseam_repro.py:16: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(big_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+     "after": "",
+     "cases": {
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[1000000000000000000000000000000000000]": true
+     },
+     "gained": [
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]",
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-2": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 245 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport inflect\n\n# Test that number_to_words raises NumOutOfRangeError for numbers beyond supported range\n# These numbers require a magnitude index >= 12 (i.e., 10^36 and larger).\n\n@pytest.mark.parametrize(\"huge_num\", [10**36, 10**40, 10**100])\ndef test_number_to_words_raises_num_out_of_range(huge_num):\n    p = inflect.engine()\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(huge_num)\n",
+     "ok": true,
+     "before": "IndexError: list index out of range\ntest_goldseam_repro.py:11: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(huge_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+     "after": "",
+     "cases": {
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[1000000000000000000000000000000000000]": true
+     },
+     "gained": [
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]",
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport inflect\nfrom inflect import engine, NumOutOfRangeError\n\n# Numbers that trigger the out-of-range condition in the library.\n# The current implementation leaks an IndexError for these values.\n# The test checks that the documented NumOutOfRangeError is raised.\n\n@pytest.mark.parametrize(\n    \"big_num\",\n    [10**36, 10**40, 10**100],\n)\ndef test_number_to_words_raises_num_out_of_range(big_num):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(big_num)\n",
+     "ok": true,
+     "before": "IndexError: list index out of range\ntest_goldseam_repro.py:16: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(big_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+     "after": "",
+     "cases": {
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]": true,
+      "test_number_to_words_raises_num_out_of_range[1000000000000000000000000000000000000]": true
+     },
+     "gained": [
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]",
+      "test_number_to_words_raises_num_out_of_range[10000000000000000000000000000000000000000]"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 768.4,
+ "steps": 4,
+ "baseline_passed": 245,
+ "usage": {
+  "tokens_in": 11188,
+  "tokens_out": 1915,
+  "tokens_cached": 5074,
+  "calls": 4,
+  "waited": 0,
+  "thinking": 705.5
+ },
+ "patches": {
+  "maintainers": "diff --git a/inflect/__init__.py b/inflect/__init__.py\nindex 9f692ad..b297b44 100644\n--- a/inflect/__init__.py\n+++ b/inflect/__init__.py\n@@ -3691,7 +3691,7 @@ class engine:\n             unit_part = unit[units]\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n         if hundreds:\n",
+  "attempt-1": "diff --git a/inflect/__init__.py b/inflect/__init__.py\nindex 9f692ad..b297b44 100644\n--- a/inflect/__init__.py\n+++ b/inflect/__init__.py\n@@ -3691,7 +3691,7 @@ class engine:\n             unit_part = unit[units]\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n         if hundreds:\n",
+  "attempt-2": "diff --git a/inflect/__init__.py b/inflect/__init__.py\nindex 9f692ad..b297b44 100644\n--- a/inflect/__init__.py\n+++ b/inflect/__init__.py\n@@ -3691,7 +3691,7 @@ class engine:\n             unit_part = unit[units]\n             mill_part = self.millfn(mindex)\n             return f\"{tens_part}{hyphen}{unit_part}{mill_part}\"\n-        return f\"{teen[units]}{mill[mindex]}\"\n+        return f\"{teen[units]}{self.millfn(mindex)}\"\n \n     def hundfn(self, hundreds: int, tens: int, units: int, mindex: int) -> str:\n         if hundreds:\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "jaraco/inflect",
+   "number": 242,
+   "title": "number_to_words leaks IndexError instead of NumOutOfRangeError for huge inputs",
+   "body": "Hi,\n\nFound via an adversarial test pass on `inflect/__init__.py` against the main branch (version `7.5.1.dev33+g262a247d2`).\n\n`engine().number_to_words(n)` is documented to raise `NumOutOfRangeError` for out-of-range inputs (the exception is imported and advertised). For numbers requiring magnitude index >= 12 (roughly 10^36 and above), instead of that documented exception, an uncaught `IndexError: list index out of range` leaks from `tenfn` at `inflect/__init__.py:3699`.\n\n## Minimal repro\n\n```python\nimport inflect\np = inflect.engine()\np.number_to_words(10**40)\n# Expected: raises NumOutOfRangeError\n# Actual: IndexError: list index out of range\n#         from tenfn -> mill[mindex] (inflect/__init__.py:3699)\n```\n\nSame failure mode at `10**36`, `10**40`, and `10**100` (all parametrized in my probe; all three exhibit the same IndexError).\n\n## Why it matters\n\nLibrary users who wrap calls in `try: ... except NumOutOfRangeError` (which is the documented contract) will not catch `IndexError`. Their code will crash unexpectedly when given a number above the supported range.\n\n## Suggested fix\n\nEither expand the `mill` table to cover larger magnitudes (probably impractical past a point), or guard `mill[mindex]` in `tenfn` with a magnitude-bounds check that raises `NumOutOfRangeError` when the magnitude would exceed `len(mill) - 1`.\n\nHappy to send a PR if helpful. Thanks for the library.",
+   "url": "https://github.com/jaraco/inflect/issues/242",
+   "base": "646bec1e4a7c1bdfe03db866f7ae3bf0d0dc5d7b",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.66,
+   "kind": "files",
+   "files": [
+    {
+     "path": "inflect/__init__.py",
+     "lines": 4001
+    }
+   ]
+  },
+  {
+   "t": 7.83,
+   "kind": "sealed"
+  },
+  {
+   "t": 14.69,
+   "kind": "baseline",
+   "passed": 245,
+   "failed": 0
+  },
+  {
+   "t": 14.8,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 15.92,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 406.81,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport inflect\n\n# Test that number_to_words raises NumOutOfRangeError for numbers beyond supported range\n# These numbers require a magnitude index >= 12 (i.e., 10^36 and larger).\n\n@pytest.mark.parametrize(\"huge_num\", [10**36, 10**40, 10**100])\ndef test_number_to_words_raises_num_out_of_range(huge_num):\n    p = inflect.engine()\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(huge_num)\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 411.18,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "IndexError: list index out of range\ntest_goldseam_repro.py:11: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(huge_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+   "code": "import pytest\nimport inflect\n\n# Test that number_to_words raises NumOutOfRangeError for numbers beyond supported range\n# These numbers require a magnitude index >= 12 (i.e., 10^36 and larger).\n\n@pytest.mark.parametrize(\"huge_num\", [10**36, 10**40, 10**100])\ndef test_number_to_words_raises_num_out_of_range(huge_num):\n    p = inflect.engine()\n    with pytest.raises(inflect.NumOutOfRangeError):\n        p.number_to_words(huge_num)\n"
+  },
+  {
+   "t": 522.25,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 522.31,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 522.42,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 523.56,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 619.02,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport inflect\nfrom inflect import engine, NumOutOfRangeError\n\n# Numbers that trigger the out-of-range condition in the library.\n# The current implementation leaks an IndexError for these values.\n# The test checks that the documented NumOutOfRangeError is raised.\n\n@pytest.mark.parametrize(\n    \"big_num\",\n    [10**36, 10**40, 10**100],\n)\ndef test_number_to_words_raises_num_out_of_range(big_num):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(big_num)\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 623.27,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "IndexError: list index out of range\ntest_goldseam_repro.py:16: in test_number_to_words_raises_num_out_of_range\n    p.number_to_words(big_num)\n../../repo/inflect/__init__.py:3913: in number_to_words\n    chunks[loopstart:] = map(_handle_chunk, chunks[loopstart:])\n    ^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3895: in _handle_chunk\n    chunk = self.enword(chunk, group)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3789: in enword\n    num = TWO_DIGITS_WORD.sub(self.tensub, num, 1)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3759: in tensub\n    return f\"{self.tenfn(int(mo.group(1)), int(mo.group(2)), self.mill_count)}, \"\n              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/inflect/__init__.py:3694: in tenfn\n    return f\"{teen[units]}{mill[mindex]}\"\n                           ^^^^^^^^^^^^\nE   IndexError: list index out of range",
+   "code": "import pytest\nimport inflect\nfrom inflect import engine, NumOutOfRangeError\n\n# Numbers that trigger the out-of-range condition in the library.\n# The current implementation leaks an IndexError for these values.\n# The test checks that the documented NumOutOfRangeError is raised.\n\n@pytest.mark.parametrize(\n    \"big_num\",\n    [10**36, 10**40, 10**100],\n)\ndef test_number_to_words_raises_num_out_of_range(big_num):\n    p = engine()\n    with pytest.raises(NumOutOfRangeError):\n        p.number_to_words(big_num)\n"
+  },
+  {
+   "t": 731.34,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 731.4,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 731.4,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 738.19,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 740.3,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 743.74,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 245
+  },
+  {
+   "t": 743.74,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 750.52,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 752.61,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 756.01,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 245
+  },
+  {
+   "t": 756.01,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 762.89,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 764.96,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 768.36,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 245
+  },
+  {
+   "t": 768.36,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 245 of the project's tests."
+  },
+  {
+   "t": 768.36,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 245 of the project's tests."
+  },
+  {
+   "t": 768.36,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 245 of the project's tests."
+  }
+ ],
+ "case": "inflect-242",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

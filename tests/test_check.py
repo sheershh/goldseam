@@ -50,9 +50,9 @@ def test_a_right_fix_holds(work):
     assert all(e.before for e in report.exams)
 
 
-def test_a_fix_that_leaves_the_bug_does_not_hold(work):
+def test_a_fix_that_only_fails_the_new_tests_is_left_to_a_person(work):
     report, _, _ = judge(work, patch(work, USELESS), TEST, OTHER)
-    assert report.verdict == "fails"
+    assert report.verdict == "unclear"
     assert "still fail" in report.reason
     assert report.exams[0].after
 
@@ -77,7 +77,7 @@ def test_disagreement_without_a_third_test_is_unclear(work):
 def test_a_third_test_settles_a_disagreement(work):
     fix = patch(work, GOOD)
     assert judge(work, fix, TEST, GUESS, OTHER)[0].verdict == "holds"
-    assert judge(work, fix, TEST, GUESS, GUESS)[0].verdict == "fails"
+    assert judge(work, fix, TEST, GUESS, GUESS)[0].verdict == "unclear"
 
 
 def test_one_test_is_not_enough(work):
@@ -116,7 +116,7 @@ def test_several_fixes_share_the_tests_and_not_each_other(work):
     fixes = {"bad": patch(work, USELESS), "good": patch(work, GOOD), "worse": patch(work, BREAKS_FIRST)}
     llm = Script(("write_test", {"code": TEST}), ("write_test", {"code": OTHER}))
     result = check(ISSUE, fixes, work, llm, lambda _: None)
-    assert {k: r.verdict for k, r in result["reports"].items()} == {"bad": "fails", "good": "holds", "worse": "fails"}
+    assert {k: r.verdict for k, r in result["reports"].items()} == {"bad": "unclear", "good": "holds", "worse": "fails"}
 
 
 def test_the_model_never_sees_the_fix_and_cannot_edit(work):
@@ -221,11 +221,19 @@ def test_a_pull_request_without_an_issue_is_explained(monkeypatch, tmp_path):
 def test_a_partial_fix_says_which_part_is_missing(work):
     both = TEST + "\ndef test_first_of_none():\n    from tiny import first\n    assert first([]) is None\n"
     report, _, _ = judge(work, patch(work, GOOD), both, both)
-    assert report.verdict == "fails"
+    assert report.verdict == "unclear"
     assert "part of what the issue asks" in report.reason
     assert report.exams[0].cases == {"test_default": True, "test_first_of_none": False}
     run = {"reports": {"fix": asdict(report)}, "issue": ISSUE.as_dict(), "seconds": 9, "model": "m"}
     assert "| test\\_first\\_of\\_none | Fails |" in summary.page(run)
+
+
+def test_a_chained_comparison_is_a_broken_test(work):
+    slip = "from tiny import last\n\n\ndef test_default():\n    assert last([], 5) == None is False\n"
+    report, events, _ = judge(work, patch(work, GOOD), slip, TEST, OTHER)
+    gates = [e for e in events if e["kind"] == "gate"]
+    assert "two comparisons" in gates[0]["detail"]
+    assert report.verdict == "holds"
 
 
 def test_a_test_that_asserts_the_bug_is_refused(work):

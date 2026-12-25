@@ -1,0 +1,511 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "facelessuser/soupsieve",
+  "number": 314,
+  "title": ":has(~ b) matches an element after b",
+  "body": "**issue:**\n\n`:has(~ b)` should match only elements with a later sibling `b`. `c` comes after `b` but matches.\n\n**repro:**\n```python\nfrom bs4 import BeautifulSoup\nsoup = BeautifulSoup(\"<div><a></a><b></b><c></c></div>\", \"html.parser\")\nprint(soup.select(\"div > :has(~ b)\"))   # [<a></a>, <c></c>]\n```\n\n**expected:**\n`[<a></a>]` (as Chrome and Safari)\n\n**system:**\nsoupsieve 3.0.2, beautifulsoup4 4.15.0\nmacOS 27.0, arm64",
+  "url": "https://github.com/facelessuser/soupsieve/issues/314",
+  "base": "3012f6d6af1a93b0a53a64a29ddd18f36d62744f",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T20:36:38+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom bs4 import BeautifulSoup\n\n\n\ndef test_has_adjacent_sibling_selector_matches_only_correct_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    # :has(~ b) should only match elements that have a later sibling b\n    # In this tree, only <a> has a later sibling <b>\n    result = soup.select(\"div > :has(~ b)\")\n    # Should return only the <a> element\n    assert len(result) == 1\n    assert result[0].name == \"a\"\n    # Ensure <c> is not mistakenly selected\n    assert not any(tag.name == \"c\" for tag in result)\n",
+   "evidence": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+   "steps": 2,
+   "seconds": 293.6,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\n\nfrom bs4 import BeautifulSoup\n\n# The bug: `:has(~ b)` incorrectly matches elements that come *after* the\n# sibling `b`.  The selector should only match elements that have a later\n# sibling `b`, i.e. elements that precede `b` in the tree.  In the current\n# implementation, `<c>` incorrectly matches `:has(~ b)` when the markup is:\n# <div><a></a><b></b><c></c></div>.\n#\n# The following test asserts the correct behaviour – the selector should\n# return only `<a>` and not `<c>`.\n\ndef test_has_tilde_matches_only_preceding_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    result = soup.select(\"div > :has(~ b)\")\n    # Expect exactly one element: the <a> tag.\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\n    assert result[0].name == \"a\", f\"Expected <a> tag, got {result[0]}\"\n    # Explicitly confirm that <c> is not matched.\n    assert all(el.name != \"c\" for el in result), \"<c> should not match :has(~ b)\"\n",
+   "evidence": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+   "steps": 2,
+   "seconds": 378.7,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 354 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom bs4 import BeautifulSoup\n\n\n\ndef test_has_adjacent_sibling_selector_matches_only_correct_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    # :has(~ b) should only match elements that have a later sibling b\n    # In this tree, only <a> has a later sibling <b>\n    result = soup.select(\"div > :has(~ b)\")\n    # Should return only the <a> element\n    assert len(result) == 1\n    assert result[0].name == \"a\"\n    # Ensure <c> is not mistakenly selected\n    assert not any(tag.name == \"c\" for tag in result)\n",
+     "ok": true,
+     "before": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "after": "",
+     "cases": {
+      "test_has_adjacent_sibling_selector_matches_only_correct_elements": true
+     },
+     "gained": [
+      "test_has_adjacent_sibling_selector_matches_only_correct_elements"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\n\nfrom bs4 import BeautifulSoup\n\n# The bug: `:has(~ b)` incorrectly matches elements that come *after* the\n# sibling `b`.  The selector should only match elements that have a later\n# sibling `b`, i.e. elements that precede `b` in the tree.  In the current\n# implementation, `<c>` incorrectly matches `:has(~ b)` when the markup is:\n# <div><a></a><b></b><c></c></div>.\n#\n# The following test asserts the correct behaviour – the selector should\n# return only `<a>` and not `<c>`.\n\ndef test_has_tilde_matches_only_preceding_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    result = soup.select(\"div > :has(~ b)\")\n    # Expect exactly one element: the <a> tag.\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\n    assert result[0].name == \"a\", f\"Expected <a> tag, got {result[0]}\"\n    # Explicitly confirm that <c> is not matched.\n    assert all(el.name != \"c\" for el in result), \"<c> should not match :has(~ b)\"\n",
+     "ok": true,
+     "before": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "after": "",
+     "cases": {
+      "test_has_tilde_matches_only_preceding_elements": true
+     },
+     "gained": [
+      "test_has_tilde_matches_only_preceding_elements"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "fails",
+   "reason": "2 of the project's tests passed before the fix and fail with it.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom bs4 import BeautifulSoup\n\n\n\ndef test_has_adjacent_sibling_selector_matches_only_correct_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    # :has(~ b) should only match elements that have a later sibling b\n    # In this tree, only <a> has a later sibling <b>\n    result = soup.select(\"div > :has(~ b)\")\n    # Should return only the <a> element\n    assert len(result) == 1\n    assert result[0].name == \"a\"\n    # Ensure <c> is not mistakenly selected\n    assert not any(tag.name == \"c\" for tag in result)\n",
+     "ok": false,
+     "before": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "after": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "cases": {
+      "test_has_adjacent_sibling_selector_matches_only_correct_elements": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\n\nfrom bs4 import BeautifulSoup\n\n# The bug: `:has(~ b)` incorrectly matches elements that come *after* the\n# sibling `b`.  The selector should only match elements that have a later\n# sibling `b`, i.e. elements that precede `b` in the tree.  In the current\n# implementation, `<c>` incorrectly matches `:has(~ b)` when the markup is:\n# <div><a></a><b></b><c></c></div>.\n#\n# The following test asserts the correct behaviour – the selector should\n# return only `<a>` and not `<c>`.\n\ndef test_has_tilde_matches_only_preceding_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    result = soup.select(\"div > :has(~ b)\")\n    # Expect exactly one element: the <a> tag.\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\n    assert result[0].name == \"a\", f\"Expected <a> tag, got {result[0]}\"\n    # Explicitly confirm that <c> is not matched.\n    assert all(el.name != \"c\" for el in result), \"<c> should not match :has(~ b)\"\n",
+     "ok": false,
+     "before": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "after": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "cases": {
+      "test_has_tilde_matches_only_preceding_elements": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [
+    "tests.test_level3.test_subsequent_sibling.TestSubsequentSibling::test_subsequent_sibling",
+    "tests.test_level4.test_has.TestHas::test_has_subsequent_sibling"
+   ],
+   "review": [],
+   "notes": [],
+   "detail": "AssertionError: Lists differ: [] != ['3']\n\nSecond list contains 1 additional elements.\nFirst extra element 0:\n'3'\n\n- []\n+ ['3']\ntests/test_level3/test_subsequent_sibling.py:11: in test_subsequent_sibling\n    self.assert_selector(\ntests/util.py:131: in assert_selector\n    self.assertEqual(sorted(ids), sorted(expected_ids))\nE   AssertionError: Lists differ: [] != ['3']\nE   \nE   Second list contains 1 additional elements.\nE   First extra element 0:\nE   '3'\nE   \nE   - []\nE   + ['3']\nAssertionError: Lists differ: ['7'] != ['7', '8']\n\nSecond list contains 1 additional elements.\nFirst extra element 1:\n'8'\n\n- ['7']\n+ ['7', '8']\ntests/test_level4/test_has.py:73: in test_has_subsequent_sibling\n    self.assert_selector(\ntests/util.py:131: in assert_selector\n    self.assertEqual(sorted(ids), sorted(expected_ids))\nE   AssertionError: Lists differ: ['7'] != ['7', '8']\nE   \nE   Second list contains 1 additional elements.\nE   First extra element 1:\nE   '8'\nE   \nE   - ['7']\nE   + ['7', '8']"
+  },
+  "attempt-2": {
+   "verdict": "fails",
+   "reason": "2 of the project's tests passed before the fix and fail with it.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom bs4 import BeautifulSoup\n\n\n\ndef test_has_adjacent_sibling_selector_matches_only_correct_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    # :has(~ b) should only match elements that have a later sibling b\n    # In this tree, only <a> has a later sibling <b>\n    result = soup.select(\"div > :has(~ b)\")\n    # Should return only the <a> element\n    assert len(result) == 1\n    assert result[0].name == \"a\"\n    # Ensure <c> is not mistakenly selected\n    assert not any(tag.name == \"c\" for tag in result)\n",
+     "ok": false,
+     "before": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "after": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "cases": {
+      "test_has_adjacent_sibling_selector_matches_only_correct_elements": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\n\nfrom bs4 import BeautifulSoup\n\n# The bug: `:has(~ b)` incorrectly matches elements that come *after* the\n# sibling `b`.  The selector should only match elements that have a later\n# sibling `b`, i.e. elements that precede `b` in the tree.  In the current\n# implementation, `<c>` incorrectly matches `:has(~ b)` when the markup is:\n# <div><a></a><b></b><c></c></div>.\n#\n# The following test asserts the correct behaviour – the selector should\n# return only `<a>` and not `<c>`.\n\ndef test_has_tilde_matches_only_preceding_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    result = soup.select(\"div > :has(~ b)\")\n    # Expect exactly one element: the <a> tag.\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\n    assert result[0].name == \"a\", f\"Expected <a> tag, got {result[0]}\"\n    # Explicitly confirm that <c> is not matched.\n    assert all(el.name != \"c\" for el in result), \"<c> should not match :has(~ b)\"\n",
+     "ok": false,
+     "before": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "after": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "cases": {
+      "test_has_tilde_matches_only_preceding_elements": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [
+    "tests.test_level3.test_subsequent_sibling.TestSubsequentSibling::test_subsequent_sibling",
+    "tests.test_level4.test_has.TestHas::test_has_subsequent_sibling"
+   ],
+   "review": [],
+   "notes": [],
+   "detail": "AssertionError: Lists differ: [] != ['3']\n\nSecond list contains 1 additional elements.\nFirst extra element 0:\n'3'\n\n- []\n+ ['3']\ntests/test_level3/test_subsequent_sibling.py:11: in test_subsequent_sibling\n    self.assert_selector(\ntests/util.py:131: in assert_selector\n    self.assertEqual(sorted(ids), sorted(expected_ids))\nE   AssertionError: Lists differ: [] != ['3']\nE   \nE   Second list contains 1 additional elements.\nE   First extra element 0:\nE   '3'\nE   \nE   - []\nE   + ['3']\nAssertionError: Lists differ: ['7'] != ['7', '8']\n\nSecond list contains 1 additional elements.\nFirst extra element 1:\n'8'\n\n- ['7']\n+ ['7', '8']\ntests/test_level4/test_has.py:73: in test_has_subsequent_sibling\n    self.assert_selector(\ntests/util.py:131: in assert_selector\n    self.assertEqual(sorted(ids), sorted(expected_ids))\nE   AssertionError: Lists differ: ['7'] != ['7', '8']\nE   \nE   Second list contains 1 additional elements.\nE   First extra element 1:\nE   '8'\nE   \nE   - ['7']\nE   + ['7', '8']"
+  },
+  "attempt-3": {
+   "verdict": "fails",
+   "reason": "1 of the project's tests passed before the fix and fail with it.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom bs4 import BeautifulSoup\n\n\n\ndef test_has_adjacent_sibling_selector_matches_only_correct_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    # :has(~ b) should only match elements that have a later sibling b\n    # In this tree, only <a> has a later sibling <b>\n    result = soup.select(\"div > :has(~ b)\")\n    # Should return only the <a> element\n    assert len(result) == 1\n    assert result[0].name == \"a\"\n    # Ensure <c> is not mistakenly selected\n    assert not any(tag.name == \"c\" for tag in result)\n",
+     "ok": false,
+     "before": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "after": "AssertionError: assert 'c' == 'a'\n  \n  - a\n  + c\ntest_goldseam_repro.py:14: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert result[0].name == \"a\"\nE   AssertionError: assert 'c' == 'a'\nE     \nE     - a\nE     + c",
+     "cases": {
+      "test_has_adjacent_sibling_selector_matches_only_correct_elements": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\n\nfrom bs4 import BeautifulSoup\n\n# The bug: `:has(~ b)` incorrectly matches elements that come *after* the\n# sibling `b`.  The selector should only match elements that have a later\n# sibling `b`, i.e. elements that precede `b` in the tree.  In the current\n# implementation, `<c>` incorrectly matches `:has(~ b)` when the markup is:\n# <div><a></a><b></b><c></c></div>.\n#\n# The following test asserts the correct behaviour – the selector should\n# return only `<a>` and not `<c>`.\n\ndef test_has_tilde_matches_only_preceding_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    result = soup.select(\"div > :has(~ b)\")\n    # Expect exactly one element: the <a> tag.\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\n    assert result[0].name == \"a\", f\"Expected <a> tag, got {result[0]}\"\n    # Explicitly confirm that <c> is not matched.\n    assert all(el.name != \"c\" for el in result), \"<c> should not match :has(~ b)\"\n",
+     "ok": false,
+     "before": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+     "after": "AssertionError: Expected <a> tag, got <c></c>\nassert 'c' == 'a'\n  \n  - a\n  + c\ntest_goldseam_repro.py:20: in test_has_tilde_matches_only_preceding_elements\n    assert result[0].name == \"a\", f\"Expected <a> tag, got {result[0]}\"\nE   AssertionError: Expected <a> tag, got <c></c>\nE   assert 'c' == 'a'\nE     \nE     - a\nE     + c",
+     "cases": {
+      "test_has_tilde_matches_only_preceding_elements": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [
+    "tests.test_level4.test_has.TestHas::test_has_subsequent_sibling"
+   ],
+   "review": [],
+   "notes": [],
+   "detail": "AssertionError: Lists differ: [] != ['7', '8']\n\nSecond list contains 2 additional elements.\nFirst extra element 0:\n'7'\n\n- []\n+ ['7', '8']\ntests/test_level4/test_has.py:73: in test_has_subsequent_sibling\n    self.assert_selector(\ntests/util.py:131: in assert_selector\n    self.assertEqual(sorted(ids), sorted(expected_ids))\nE   AssertionError: Lists differ: [] != ['7', '8']\nE   \nE   Second list contains 2 additional elements.\nE   First extra element 0:\nE   '7'\nE   \nE   - []\nE   + ['7', '8']"
+  }
+ },
+ "seconds": 713.6,
+ "steps": 4,
+ "baseline_passed": 354,
+ "usage": {
+  "tokens_in": 4795,
+  "tokens_out": 2593,
+  "tokens_cached": 2453,
+  "calls": 4,
+  "waited": 1,
+  "thinking": 522.6
+ },
+ "patches": {
+  "maintainers": "diff --git a/soupsieve/css_match.py b/soupsieve/css_match.py\nindex 8a939c5..41ca319 100644\n--- a/soupsieve/css_match.py\n+++ b/soupsieve/css_match.py\n@@ -857,7 +857,7 @@ class CSSMatch(_DocumentNav):\n             if key in self.sib_cache:\n                 index = self.sib_cache[key]\n                 if index >= 0:\n-                    a, b = (index, start) if reverse else (start, index)\n+                    a, b = (index + 1, start + 1) if reverse else (start, index)\n                     return not within(el, parent, a, b)\n                 else:\n                     return False\n",
+  "attempt-1": "diff --git a/soupsieve/css_match.py b/soupsieve/css_match.py\nindex 8a939c5..1ab1160 100644\n--- a/soupsieve/css_match.py\n+++ b/soupsieve/css_match.py\n@@ -850,8 +850,10 @@ class CSSMatch(_DocumentNav):\n         # and if we do, check if we are on the correct side of it.\n         # If we've previously searched and found no sibling, there is no sibling.\n         # Lastly, if this is our first time, setup the cache.\n-        reverse = relation[0].rel_type == REL_HAS_SIBLING\n-        start = len(parent) - 1 if reverse else 0\n+        # For :~ (REL_HAS_SIBLING), we want to find any following sibling.\n+        # reverse should be False (forward iteration). For :+ (REL_HAS_CLOSE_SIBLING) same.\n+        reverse = False\n+        start = 0\n         if pkey is not None:\n             key = (pkey, id(relation))\n             if key in self.sib_cache:\n@@ -863,21 +865,24 @@ class CSSMatch(_DocumentNav):\n                     return False\n             self.sib_cache[key] = start\n \n-        # Start at the furthest endpoint and walk back towards the element looking for siblings.\n-        # The current element counts as a sibling, but will not cause a match.\n+        # Start at the first child and walk forward towards the element.\n+        # Skip children until we reach the element.\n         passed = False\n-        incr = -1 if reverse else 1\n+        incr = 1\n         for child in self.get_children(parent, start=start, reverse=reverse):\n             start += incr\n             if not isinstance(child, bs4.Tag):\n                 continue\n \n-            # Flag that we are passing the element.\n-            # Any siblings we find aren't valid for this element.\n             if child is el:\n                 passed = True\n+                continue\n+\n+            if not passed:\n+                # We are before the element; skip\n+                continue\n \n-            # We found the furthest sibling.\n+            # We found the furthest sibling after el.\n             if (yield child, relation):\n                 found = True\n                 break\n@@ -886,10 +891,7 @@ class CSSMatch(_DocumentNav):\n         if pkey and key:\n             self.sib_cache[key] = start if found else -1\n \n-        # If we passed the current element and then found a sibling, it doesn't count as a match.\n-        if passed:\n-            found = False\n-\n+        # No need to reset found; only siblings after element are matched.\n         return found\n \n     def match_past_relations(self, el: bs4.Tag, relation: ct.SelectorList) -> MatchGenerator:\n",
+  "attempt-2": "diff --git a/soupsieve/css_match.py b/soupsieve/css_match.py\nindex 8a939c5..b7ce9b3 100644\n--- a/soupsieve/css_match.py\n+++ b/soupsieve/css_match.py\n@@ -850,7 +850,7 @@ class CSSMatch(_DocumentNav):\n         # and if we do, check if we are on the correct side of it.\n         # If we've previously searched and found no sibling, there is no sibling.\n         # Lastly, if this is our first time, setup the cache.\n-        reverse = relation[0].rel_type == REL_HAS_SIBLING\n+        reverse = False  # Match following siblings for :has(~ b)\n         start = len(parent) - 1 if reverse else 0\n         if pkey is not None:\n             key = (pkey, id(relation))\n@@ -878,7 +878,7 @@ class CSSMatch(_DocumentNav):\n                 passed = True\n \n             # We found the furthest sibling.\n-            if (yield child, relation):\n+            if (yield child, relation) and passed:\n                 found = True\n                 break\n \n@@ -888,7 +888,9 @@ class CSSMatch(_DocumentNav):\n \n         # If we passed the current element and then found a sibling, it doesn't count as a match.\n         if passed:\n-            found = False\n+            # Only discard if we were iterating backwards (looking for previous siblings)\n+            if reverse:\n+                found = False\n \n         return found\n \n",
+  "attempt-3": "diff --git a/soupsieve/css_match.py b/soupsieve/css_match.py\nindex 8a939c5..4f10d63 100644\n--- a/soupsieve/css_match.py\n+++ b/soupsieve/css_match.py\n@@ -850,7 +850,7 @@ class CSSMatch(_DocumentNav):\n         # and if we do, check if we are on the correct side of it.\n         # If we've previously searched and found no sibling, there is no sibling.\n         # Lastly, if this is our first time, setup the cache.\n-        reverse = relation[0].rel_type == REL_HAS_SIBLING\n+        reverse = False\n         start = len(parent) - 1 if reverse else 0\n         if pkey is not None:\n             key = (pkey, id(relation))\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "facelessuser/soupsieve",
+   "number": 314,
+   "title": ":has(~ b) matches an element after b",
+   "body": "**issue:**\n\n`:has(~ b)` should match only elements with a later sibling `b`. `c` comes after `b` but matches.\n\n**repro:**\n```python\nfrom bs4 import BeautifulSoup\nsoup = BeautifulSoup(\"<div><a></a><b></b><c></c></div>\", \"html.parser\")\nprint(soup.select(\"div > :has(~ b)\"))   # [<a></a>, <c></c>]\n```\n\n**expected:**\n`[<a></a>]` (as Chrome and Safari)\n\n**system:**\nsoupsieve 3.0.2, beautifulsoup4 4.15.0\nmacOS 27.0, arm64",
+   "url": "https://github.com/facelessuser/soupsieve/issues/314",
+   "base": "3012f6d6af1a93b0a53a64a29ddd18f36d62744f",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.46,
+   "kind": "files",
+   "files": [
+    {
+     "path": "soupsieve/css_match.py",
+     "lines": 1763
+    },
+    {
+     "path": "soupsieve/css_parser.py",
+     "lines": 1441
+    },
+    {
+     "path": "soupsieve/css_types.py",
+     "lines": 572
+    },
+    {
+     "path": "tools/pycon.py",
+     "lines": 283
+    },
+    {
+     "path": "soupsieve/__init__.py",
+     "lines": 234
+    },
+    {
+     "path": "soupsieve/__meta__.py",
+     "lines": 197
+    },
+    {
+     "path": "soupsieve/pretty.py",
+     "lines": 148
+    },
+    {
+     "path": "soupsieve/util.py",
+     "lines": 119
+    },
+    {
+     "path": "hatch_build.py",
+     "lines": 40
+    }
+   ]
+  },
+  {
+   "t": 4.57,
+   "kind": "sealed"
+  },
+  {
+   "t": 10.27,
+   "kind": "baseline",
+   "passed": 354,
+   "failed": 0
+  },
+  {
+   "t": 10.39,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 11.05,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 208.43,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom bs4 import BeautifulSoup\n\n\ndef test_has_adjacent_sibling_selector_matches_only_correct_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    # :has(~ b) should only match elements that have a later sibling b\n    # In this tree, only <a> has a later sibling <b>\n    result = soup.select(\"div > :has(~ b)\")\n    # Should return only the <a> element\n    assert len(result) == 1\n    assert result[0].name == \"a\"\n    # Ensure <c> is not mistakenly selected\n    assert not any(tag.name == \"c\" for tag in result)\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 209.53,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:12: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+   "code": "import pytest\nfrom bs4 import BeautifulSoup\n\n\ndef test_has_adjacent_sibling_selector_matches_only_correct_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    # :has(~ b) should only match elements that have a later sibling b\n    # In this tree, only <a> has a later sibling <b>\n    result = soup.select(\"div > :has(~ b)\")\n    # Should return only the <a> element\n    assert len(result) == 1\n    assert result[0].name == \"a\"\n    # Ensure <c> is not mistakenly selected\n    assert not any(tag.name == \"c\" for tag in result)\n"
+  },
+  {
+   "t": 303.89,
+   "kind": "review",
+   "changed": true,
+   "reason": "The test fails on the unfixed code.",
+   "code": "import pytest\nfrom bs4 import BeautifulSoup\n\n\n\ndef test_has_adjacent_sibling_selector_matches_only_correct_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    # :has(~ b) should only match elements that have a later sibling b\n    # In this tree, only <a> has a later sibling <b>\n    result = soup.select(\"div > :has(~ b)\")\n    # Should return only the <a> element\n    assert len(result) == 1\n    assert result[0].name == \"a\"\n    # Ensure <c> is not mistakenly selected\n    assert not any(tag.name == \"c\" for tag in result)\n"
+  },
+  {
+   "t": 303.95,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 304.08,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 304.74,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 442.71,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\n\nfrom bs4 import BeautifulSoup\n\n# The bug: `:has(~ b)` incorrectly matches elements that come *after* the\n# sibling `b`.  The selector should only match elements that have a later\n# sibling `b`, i.e. elements that precede `b` in the tree.  In the current\n# implementation, `<c>` incorrectly matches `:has(~ b)` when the markup is:\n# <div><a></a><b></b><c></c></div>.\n#\n# The following test asserts the correct behaviour – the selector should\n# return only `<a>` and not `<c>`.\n\ndef test_has_tilde_matches_only_preceding_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    result = soup.select(\"div > :has(~ b)\")\n    # Expect exact …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 443.73,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])",
+   "code": "import pytest\n\nfrom bs4 import BeautifulSoup\n\n# The bug: `:has(~ b)` incorrectly matches elements that come *after* the\n# sibling `b`.  The selector should only match elements that have a later\n# sibling `b`, i.e. elements that precede `b` in the tree.  In the current\n# implementation, `<c>` incorrectly matches `:has(~ b)` when the markup is:\n# <div><a></a><b></b><c></c></div>.\n#\n# The following test asserts the correct behaviour – the selector should\n# return only `<a>` and not `<c>`.\n\ndef test_has_tilde_matches_only_preceding_elements():\n    html = \"<div><a></a><b></b><c></c></div>\"\n    soup = BeautifulSoup(html, \"html.parser\")\n    result = soup.select(\"div > :has(~ b)\")\n    # Expect exactly one element: the <a> tag.\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\n    assert result[0].name == \"a\", f\"Expected <a> tag, got {result[0]}\"\n    # Explicitly confirm that <c> is not matched.\n    assert all(el.name != \"c\" for el in result), \"<c> should not match :has(~ b)\"\n"
+  },
+  {
+   "t": 682.67,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 682.73,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 682.73,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 684.84,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 685.4,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 688.27,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 354
+  },
+  {
+   "t": 688.27,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 690.39,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])"
+  },
+  {
+   "t": 690.97,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])"
+  },
+  {
+   "t": 696.71,
+   "kind": "suite",
+   "broke": [
+    "tests.test_level3.test_subsequent_sibling.TestSubsequentSibling::test_subsequent_sibling",
+    "tests.test_level4.test_has.TestHas::test_has_subsequent_sibling"
+   ],
+   "review": [],
+   "kept": 352
+  },
+  {
+   "t": 696.71,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 698.82,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "assert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:13: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert len(result) == 1\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])"
+  },
+  {
+   "t": 699.38,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nassert 2 == 1\n +  where 2 = len([<a></a>, <c></c>])\ntest_goldseam_repro.py:19: in test_has_tilde_matches_only_preceding_elements\n    assert len(result) == 1, f\"Expected one match, got {len(result)}: {result}\"\nE   AssertionError: Expected one match, got 2: [<a></a>, <c></c>]\nE   assert 2 == 1\nE    +  where 2 = len([<a></a>, <c></c>])"
+  },
+  {
+   "t": 705.17,
+   "kind": "suite",
+   "broke": [
+    "tests.test_level3.test_subsequent_sibling.TestSubsequentSibling::test_subsequent_sibling",
+    "tests.test_level4.test_has.TestHas::test_has_subsequent_sibling"
+   ],
+   "review": [],
+   "kept": 352
+  },
+  {
+   "t": 705.17,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 707.28,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "AssertionError: assert 'c' == 'a'\n  \n  - a\n  + c\ntest_goldseam_repro.py:14: in test_has_adjacent_sibling_selector_matches_only_correct_elements\n    assert result[0].name == \"a\"\nE   AssertionError: assert 'c' == 'a'\nE     \nE     - a\nE     + c"
+  },
+  {
+   "t": 707.86,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: Expected <a> tag, got <c></c>\nassert 'c' == 'a'\n  \n  - a\n  + c\ntest_goldseam_repro.py:20: in test_has_tilde_matches_only_preceding_elements\n    assert result[0].name == \"a\", f\"Expected <a> tag, got {result[0]}\"\nE   AssertionError: Expected <a> tag, got <c></c>\nE   assert 'c' == 'a'\nE     \nE     - a\nE     + c"
+  },
+  {
+   "t": 713.65,
+   "kind": "suite",
+   "broke": [
+    "tests.test_level4.test_has.TestHas::test_has_subsequent_sibling"
+   ],
+   "review": [],
+   "kept": 353
+  },
+  {
+   "t": 713.65,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 354 of the project's tests."
+  },
+  {
+   "t": 713.65,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "fails",
+   "reason": "2 of the project's tests passed before the fix and fail with it."
+  },
+  {
+   "t": 713.65,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "fails",
+   "reason": "2 of the project's tests passed before the fix and fail with it."
+  },
+  {
+   "t": 713.65,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "fails",
+   "reason": "1 of the project's tests passed before the fix and fail with it."
+  }
+ ],
+ "case": "soupsieve-314",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": false,
+   "claimed": false
+  },
+  "attempt-2": {
+   "right": false,
+   "claimed": false
+  },
+  "attempt-3": {
+   "right": false,
+   "claimed": false
+  }
+ }
+}

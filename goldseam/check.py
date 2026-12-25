@@ -141,13 +141,14 @@ def _decide(exams: list[Exam], broke: list[str], kept: int) -> tuple[str, str]:
             "holds",
             f"{good} separate tests of the bug pass with the fix, and so do {kept} of the project's tests.{note}",
         )
-    if bad >= NEEDED and any(e.gained for e in exams if not e.ok):
-        return "fails", (
-            "The fix does part of what the issue asks. "
-            f"{bad} of the {len(exams)} separate tests still find something it does not do."
-        )
+    # Only a break in the project's own tests rejects a fix. In both benchmark runs the model's tests
+    # failed far more right fixes than wrong ones, so their failures are something to read, not a verdict.
     if bad >= NEEDED:
-        return "fails", f"{bad} of the {len(exams)} separate tests of the bug still fail with the fix applied."
+        some = "The fix does part of what the issue asks. " if any(e.gained for e in exams if not e.ok) else ""
+        return "unclear", (
+            f"{some}{bad} of the {len(exams)} separate tests of the bug still fail with the fix applied. "
+            "Either the fix is wrong or those tests ask for too much, so read them before deciding."
+        )
     return "unclear", "The separate tests disagree about whether the bug is gone."
 
 

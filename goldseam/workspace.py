@@ -6,6 +6,7 @@ Nothing in this file asks a model for an opinion. The gates are ordinary code, s
 
 from __future__ import annotations
 
+import ast
 import difflib
 import posixpath
 import re
@@ -376,13 +377,23 @@ def _function(name: str) -> str:
 
 
 def _flaws(code: str) -> Gate | None:
-    """Mistakes Python itself warns about, such as an unknown escape in a string."""
+    """Mistakes Python itself warns about, such as an unknown escape in a string, and `a == b is False`."""
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error")
-            compile(code, "test", "exec", dont_inherit=True)
+            tree = ast.parse(code)
+            compile(tree, "test", "exec", dont_inherit=True)
     except (SyntaxError, SyntaxWarning, DeprecationWarning, ValueError) as exc:
         return Gate(False, "The test itself is broken, so its failure proves nothing.", str(exc))
+    for node in ast.walk(tree):
+        chained = isinstance(node, ast.Compare) and len(node.ops) > 1
+        if chained and any(isinstance(op, ast.Is | ast.IsNot) for op in node.ops):
+            return Gate(
+                False,
+                "The test itself is broken, so its failure proves nothing.",
+                f"Python reads `{ast.unparse(node)}` as two comparisons joined by `and`. "
+                "Put brackets around the first one.",
+            )
     return None
 
 
