@@ -72,6 +72,44 @@ To rerun the benchmark for free, fork the repository and start the `bench` workf
 
 To follow a run live in the browser, run `uv run goldseam --sandbox docker serve`, then `GOLDSEAM_API=http://127.0.0.1:8000 npm run dev` in `web/`.
 
+## Check somebody else's fix
+
+`goldseam check` judges a fix that a person or another AI tool wrote. The model writes two separate tests from the issue alone and never sees the fix. Both must fail on the original code. Then the fix is applied, and the two tests and the project's own suite are run.
+
+| Result | When |
+|---|---|
+| Holds | Both tests now pass, and nothing that passed before fails |
+| Does not hold | A test that passed before now fails, or both new tests still fail |
+| Can't tell | The two tests disagree, or two valid tests could not be written |
+
+```sh
+uv run goldseam --sandbox docker check --pr https://github.com/owner/repo/pull/123
+uv run goldseam --sandbox docker check https://github.com/owner/repo/issues/12 --patch fix.diff
+```
+
+It works on public Python repositories. Its accuracy has not been measured yet.
+
+To run it on every pull request that says "Fixes #12", add this workflow and a `GROQ_API_KEY` secret:
+
+```yaml
+name: goldseam
+on: pull_request
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: sheershh/goldseam@main
+        with:
+          api-key: ${{ secrets.GROQ_API_KEY }}
+```
+
+The result goes in the job summary. It never comments, pushes or merges, and it does not block the pull request. Pull requests from forks get no key, so they are skipped.
+
 ## Safety
 
 Issue text and repository code are untrusted. They run only inside the sandbox, which holds no secrets and has no network once dependencies are installed. Installing dependencies does run with network access. Goldseam never writes to GitHub: it prints a patch and leaves the pull request to you.

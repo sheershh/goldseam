@@ -1,10 +1,12 @@
 """A fix written elsewhere is judged by tests that were written without seeing it."""
 
+from dataclasses import asdict
+
 import httpx
 import pytest
 from test_agent import ISSUE, TEST, Script, fake_llm
 
-from goldseam import github
+from goldseam import cli, github, summary
 from goldseam.agent import Limits
 from goldseam.check import check, split
 from goldseam.github import GitHubError, linked_issue, parse_pull_url
@@ -187,3 +189,24 @@ def test_recorded_fixes_keep_what_is_known_of_them():
     patches, truth = known_fixes(case, {"outcome": {"attempts": tries}})
     assert patches == {"maintainers": "m", "attempt-2": "p"}
     assert truth["attempt-2"] == {"right": False, "claimed": True}
+
+
+def test_the_summary_shows_the_evidence_and_cannot_be_hijacked(work):
+    fix = patch(work, GOOD, BREAKS_FIRST)
+    report, _, _ = judge(work, fix, TEST + "\n# ``` </details> [click](http://x)\n", OTHER)
+    report.reason = "<img src=x> [a](b)"
+    run = {"reports": {"fix": asdict(report)}, "issue": ISSUE.as_dict(), "seconds": 90, "model": "m"}
+    text = summary.page(run)
+    assert text.startswith("## The fix does not hold")
+    assert "<img" not in text.replace("\\<img", "")
+    assert "````python" in text
+    assert "test\\_first" in text
+    assert "1.5 minutes" in text
+
+
+def test_a_pull_request_without_an_issue_is_explained(monkeypatch, tmp_path):
+    monkeypatch.setattr(cli, "fetch_pull", lambda _: github.Pull("me/tiny", 3, "start", "", None))
+    monkeypatch.setattr(cli.env, "load", lambda: None)
+    page = tmp_path / "summary.md"
+    assert cli.main(["check", "--pr", "https://github.com/me/tiny/pull/3", "--summary", str(page)]) == 2
+    assert "does not name an issue" in page.read_text()

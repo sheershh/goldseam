@@ -8,7 +8,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import env
+from . import env, summary
 from .agent import Limits
 from .github import GitHubError, Issue, fetch_issue, fetch_pull
 from .llm import LLM, PROVIDERS, LLMError
@@ -53,6 +53,11 @@ def case_issue(case: dict) -> Issue:
     return Issue(case["repo"], case["issue"], case["title"], case["body"], case["url"], case["base"], "closed")
 
 
+def _add(path: Path, text: str) -> None:
+    with path.open("a") as file:
+        file.write(text)
+
+
 def _to_check(a: argparse.Namespace) -> tuple[Issue, str]:
     if not a.pr:
         if not a.url:
@@ -91,6 +96,7 @@ def main(argv: list[str] | None = None) -> int:
     given.add_argument("--patch", type=Path, help="File holding a git diff")
     check.add_argument("--base", help="Commit the patch was made from, default is the latest")
     check.add_argument("--out", type=Path)
+    check.add_argument("--summary", type=Path, help="Add a readable report to this Markdown file")
     bench = sub.add_parser("bench", help="Run benchmark cases and score them with the hidden tests")
     bench.add_argument("case", nargs="+", help="Case ids, or 'all'")
     bench.add_argument("--out", type=Path, default=Path("runs"))
@@ -127,6 +133,8 @@ def main(argv: list[str] | None = None) -> int:
             run = inspect(issue, {"fix": patch}, LLM(a.provider, a.model), a.sandbox, limits, show, a.attempts)
             if a.out:
                 save(run, a.out)
+            if a.summary:
+                _add(a.summary, summary.page(run))
             return EXIT[run["reports"]["fix"]["verdict"]]
         folder = Path("bench/cases")
         ids = sorted(p.stem for p in folder.glob("*.json")) if a.case == ["all"] else a.case
@@ -147,5 +155,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"hidden tests: {run['judge']}")
         return 0
     except (GitHubError, LLMError) as exc:
+        if getattr(a, "summary", None):
+            _add(a.summary, summary.skipped(str(exc)))
         print(f"error: {exc}", file=sys.stderr)
         return 2
