@@ -1,0 +1,639 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "theskumar/python-dotenv",
+  "number": 699,
+  "title": "dotenv get exits with code 1 for empty string values",
+  "body": "## Description\r\n\r\n`dotenv get KEY` treats an empty string value as missing because the CLI uses a truthiness check (`if stored_value:`) instead of testing for key presence / `None`.\r\n\r\nEmpty values are valid in `.env` files (`KEY=` or `KEY=\"\"`). The library API already returns them correctly via `get_key` / `dotenv_values`; only the CLI `get` command is wrong.\r\n\r\n## Steps to reproduce\r\n\r\n```python\r\nimport subprocess, sys, tempfile\r\nfrom pathlib import Path\r\nfrom dotenv import set_key\r\n\r\nwith tempfile.TemporaryDirectory() as directory:\r\n    path = Path(directory) / \".env\"\r\n    set_key(path, \"EMPTY\", \"\")\r\n    result = subprocess.run(\r\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\r\n        capture_output=True,\r\n        text=True,\r\n    )\r\n    print(result.returncode, repr(result.stdout))\r\n```\r\n\r\n## Expected behavior\r\n\r\n```text\r\n0 ''\r\n```\r\n\r\n(exit code 0, empty value printed)\r\n\r\n## Actual behavior\r\n\r\n```text\r\n1 ''\r\n```\r\n\r\n(exit code 1 — same as a missing key)\r\n\r\n`dotenv get ZERO` with `ZERO=0` works (exit 0), so only falsy-but-present empty strings are affected.\r\n\r\n## Environment\r\n\r\n- python-dotenv: 1.2.3 (current `main`)\r\n- Python: 3.14\r\n- OS: Windows\r\n\r\n## Suggested fix\r\n\r\nIn `src/dotenv/cli.py` `get`, distinguish missing/`None` from an empty string, e.g. exit only when the key is absent or the stored value is `None`.\r\n",
+  "url": "https://github.com/theskumar/python-dotenv/issues/699",
+  "base": "58f2d7c112235b347040bb5cb579d4ebc0a0ad91",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T20:42:58+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import subprocess\nimport sys\nimport tempfile\nfrom pathlib import Path\nfrom dotenv import set_key\n\n\ndef test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string():\n    \"\"\"The CLI ``get`` command should exit with 0 and print the empty value.\n\n    The current implementation exits with code 1 for empty values because it\n    performs a truthiness check.  This test will fail on the buggy code and\n    pass once the issue is fixed.\n    \"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        path = Path(tmpdir) / \".env\"\n        # Create an empty value: KEY= (or KEY=\"\")\n        set_key(path, \"EMPTY\", \"\")\n        # Run the CLI\n        result = subprocess.run(\n            [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n            capture_output=True,\n            text=True,\n        )\n        # The command should succeed (return code 0)\n        assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\n        # And print an empty string (click.echo adds a newline)\n        assert result.stdout.strip() == \"\", f\"Expected empty output, got {result.stdout!r}\"\n",
+   "evidence": "AssertionError: Expected exit code 0, got 1\nassert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:26: in test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string\n    assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\nE   AssertionError: Expected exit code 0, got 1\nE   assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+   "steps": 3,
+   "seconds": 442.9,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import subprocess\nimport sys\nfrom dotenv import set_key\n\n\ndef test_dotenv_cli_get_empty_value(tmp_path):\n    # Create a .env file with an empty value\n    env_path = tmp_path / \".env\"\n    set_key(env_path, \"EMPTY\", \"\")\n\n    # Run the CLI get command\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(env_path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n\n    # The command should succeed (exit code 0) and output an empty string\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n",
+   "evidence": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-4/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:19: in test_dotenv_cli_get_empty_value\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-4/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+   "steps": 2,
+   "seconds": 275.9,
+   "n": 2,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import subprocess, sys, tempfile, pathlib\n\n\ndef run_get(file_path, key):\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(file_path), \"get\", key],\n        capture_output=True,\n        text=True,\n    )\n    return result\n\n\ndef test_dotenv_get_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text(\"EMPTY=\\n\")\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n\n\ndef test_dotenv_get_quoted_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text('EMPTY=\"\"\\n')\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n",
+   "evidence": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:18: in test_dotenv_get_empty_value_exits_success\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+   "steps": 2,
+   "seconds": 308.8,
+   "n": 3,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 242 of the project's tests. 1 other test does not.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import subprocess\nimport sys\nimport tempfile\nfrom pathlib import Path\nfrom dotenv import set_key\n\n\ndef test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string():\n    \"\"\"The CLI ``get`` command should exit with 0 and print the empty value.\n\n    The current implementation exits with code 1 for empty values because it\n    performs a truthiness check.  This test will fail on the buggy code and\n    pass once the issue is fixed.\n    \"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        path = Path(tmpdir) / \".env\"\n        # Create an empty value: KEY= (or KEY=\"\")\n        set_key(path, \"EMPTY\", \"\")\n        # Run the CLI\n        result = subprocess.run(\n            [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n            capture_output=True,\n            text=True,\n        )\n        # The command should succeed (return code 0)\n        assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\n        # And print an empty string (click.echo adds a newline)\n        assert result.stdout.strip() == \"\", f\"Expected empty output, got {result.stdout!r}\"\n",
+     "ok": true,
+     "before": "AssertionError: Expected exit code 0, got 1\nassert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:26: in test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string\n    assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\nE   AssertionError: Expected exit code 0, got 1\nE   assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "",
+     "cases": {
+      "test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string": true
+     },
+     "gained": [
+      "test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import subprocess\nimport sys\nfrom dotenv import set_key\n\n\ndef test_dotenv_cli_get_empty_value(tmp_path):\n    # Create a .env file with an empty value\n    env_path = tmp_path / \".env\"\n    set_key(env_path, \"EMPTY\", \"\")\n\n    # Run the CLI get command\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(env_path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n\n    # The command should succeed (exit code 0) and output an empty string\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n",
+     "ok": false,
+     "before": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-4/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:19: in test_dotenv_cli_get_empty_value\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-4/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'",
+     "cases": {
+      "test_dotenv_cli_get_empty_value": false
+     },
+     "gained": []
+    },
+    {
+     "n": 3,
+     "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef run_get(file_path, key):\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(file_path), \"get\", key],\n        capture_output=True,\n        text=True,\n    )\n    return result\n\n\ndef test_dotenv_get_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text(\"EMPTY=\\n\")\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n\n\ndef test_dotenv_get_quoted_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text('EMPTY=\"\"\\n')\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n",
+     "ok": true,
+     "before": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:18: in test_dotenv_get_empty_value_exits_success\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "",
+     "cases": {
+      "test_dotenv_get_empty_value_exits_success": true,
+      "test_dotenv_get_quoted_empty_value_exits_success": true
+     },
+     "gained": [
+      "test_dotenv_get_empty_value_exits_success",
+      "test_dotenv_get_quoted_empty_value_exits_success"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 242 of the project's tests. 1 other test does not.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import subprocess\nimport sys\nimport tempfile\nfrom pathlib import Path\nfrom dotenv import set_key\n\n\ndef test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string():\n    \"\"\"The CLI ``get`` command should exit with 0 and print the empty value.\n\n    The current implementation exits with code 1 for empty values because it\n    performs a truthiness check.  This test will fail on the buggy code and\n    pass once the issue is fixed.\n    \"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        path = Path(tmpdir) / \".env\"\n        # Create an empty value: KEY= (or KEY=\"\")\n        set_key(path, \"EMPTY\", \"\")\n        # Run the CLI\n        result = subprocess.run(\n            [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n            capture_output=True,\n            text=True,\n        )\n        # The command should succeed (return code 0)\n        assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\n        # And print an empty string (click.echo adds a newline)\n        assert result.stdout.strip() == \"\", f\"Expected empty output, got {result.stdout!r}\"\n",
+     "ok": true,
+     "before": "AssertionError: Expected exit code 0, got 1\nassert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:26: in test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string\n    assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\nE   AssertionError: Expected exit code 0, got 1\nE   assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "",
+     "cases": {
+      "test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string": true
+     },
+     "gained": [
+      "test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import subprocess\nimport sys\nfrom dotenv import set_key\n\n\ndef test_dotenv_cli_get_empty_value(tmp_path):\n    # Create a .env file with an empty value\n    env_path = tmp_path / \".env\"\n    set_key(env_path, \"EMPTY\", \"\")\n\n    # Run the CLI get command\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(env_path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n\n    # The command should succeed (exit code 0) and output an empty string\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n",
+     "ok": false,
+     "before": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-4/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:19: in test_dotenv_cli_get_empty_value\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-4/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'",
+     "cases": {
+      "test_dotenv_cli_get_empty_value": false
+     },
+     "gained": []
+    },
+    {
+     "n": 3,
+     "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef run_get(file_path, key):\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(file_path), \"get\", key],\n        capture_output=True,\n        text=True,\n    )\n    return result\n\n\ndef test_dotenv_get_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text(\"EMPTY=\\n\")\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n\n\ndef test_dotenv_get_quoted_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text('EMPTY=\"\"\\n')\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n",
+     "ok": true,
+     "before": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:18: in test_dotenv_get_empty_value_exits_success\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "",
+     "cases": {
+      "test_dotenv_get_empty_value_exits_success": true,
+      "test_dotenv_get_quoted_empty_value_exits_success": true
+     },
+     "gained": [
+      "test_dotenv_get_empty_value_exits_success",
+      "test_dotenv_get_quoted_empty_value_exits_success"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-2": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 242 of the project's tests. 1 other test does not.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import subprocess\nimport sys\nimport tempfile\nfrom pathlib import Path\nfrom dotenv import set_key\n\n\ndef test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string():\n    \"\"\"The CLI ``get`` command should exit with 0 and print the empty value.\n\n    The current implementation exits with code 1 for empty values because it\n    performs a truthiness check.  This test will fail on the buggy code and\n    pass once the issue is fixed.\n    \"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        path = Path(tmpdir) / \".env\"\n        # Create an empty value: KEY= (or KEY=\"\")\n        set_key(path, \"EMPTY\", \"\")\n        # Run the CLI\n        result = subprocess.run(\n            [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n            capture_output=True,\n            text=True,\n        )\n        # The command should succeed (return code 0)\n        assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\n        # And print an empty string (click.echo adds a newline)\n        assert result.stdout.strip() == \"\", f\"Expected empty output, got {result.stdout!r}\"\n",
+     "ok": true,
+     "before": "AssertionError: Expected exit code 0, got 1\nassert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:26: in test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string\n    assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\nE   AssertionError: Expected exit code 0, got 1\nE   assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "",
+     "cases": {
+      "test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string": true
+     },
+     "gained": [
+      "test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import subprocess\nimport sys\nfrom dotenv import set_key\n\n\ndef test_dotenv_cli_get_empty_value(tmp_path):\n    # Create a .env file with an empty value\n    env_path = tmp_path / \".env\"\n    set_key(env_path, \"EMPTY\", \"\")\n\n    # Run the CLI get command\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(env_path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n\n    # The command should succeed (exit code 0) and output an empty string\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n",
+     "ok": false,
+     "before": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-4/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:19: in test_dotenv_cli_get_empty_value\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-4/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'",
+     "cases": {
+      "test_dotenv_cli_get_empty_value": false
+     },
+     "gained": []
+    },
+    {
+     "n": 3,
+     "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef run_get(file_path, key):\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(file_path), \"get\", key],\n        capture_output=True,\n        text=True,\n    )\n    return result\n\n\ndef test_dotenv_get_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text(\"EMPTY=\\n\")\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n\n\ndef test_dotenv_get_quoted_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text('EMPTY=\"\"\\n')\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n",
+     "ok": true,
+     "before": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:18: in test_dotenv_get_empty_value_exits_success\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+     "after": "",
+     "cases": {
+      "test_dotenv_get_empty_value_exits_success": true,
+      "test_dotenv_get_quoted_empty_value_exits_success": true
+     },
+     "gained": [
+      "test_dotenv_get_empty_value_exits_success",
+      "test_dotenv_get_quoted_empty_value_exits_success"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 1062.9,
+ "steps": 7,
+ "baseline_passed": 242,
+ "usage": {
+  "tokens_in": 15021,
+  "tokens_out": 5483,
+  "tokens_cached": 10021,
+  "calls": 7,
+  "waited": 0,
+  "thinking": 1020.8
+ },
+ "patches": {
+  "maintainers": "diff --git a/src/dotenv/cli.py b/src/dotenv/cli.py\nindex 72c8181..c78231c 100644\n--- a/src/dotenv/cli.py\n+++ b/src/dotenv/cli.py\n@@ -141,11 +141,10 @@ def get(ctx: click.Context, key: Any) -> None:\n     with stream_file(file) as stream:\n         values = dotenv_values(stream=stream)\n \n-    stored_value = values.get(key)\n-    if stored_value:\n-        click.echo(stored_value)\n-    else:\n+    # Empty strings are valid values; only missing keys / bare keys (None) fail.\n+    if key not in values or values[key] is None:\n         sys.exit(1)\n+    click.echo(values[key])\n \n \n @cli.command()\n",
+  "attempt-1": "diff --git a/src/dotenv/cli.py b/src/dotenv/cli.py\nindex 72c8181..43d433e 100644\n--- a/src/dotenv/cli.py\n+++ b/src/dotenv/cli.py\n@@ -142,7 +142,7 @@ def get(ctx: click.Context, key: Any) -> None:\n         values = dotenv_values(stream=stream)\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n         sys.exit(1)\n",
+  "attempt-2": "diff --git a/src/dotenv/cli.py b/src/dotenv/cli.py\nindex 72c8181..43d433e 100644\n--- a/src/dotenv/cli.py\n+++ b/src/dotenv/cli.py\n@@ -142,7 +142,7 @@ def get(ctx: click.Context, key: Any) -> None:\n         values = dotenv_values(stream=stream)\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n         sys.exit(1)\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "theskumar/python-dotenv",
+   "number": 699,
+   "title": "dotenv get exits with code 1 for empty string values",
+   "body": "## Description\r\n\r\n`dotenv get KEY` treats an empty string value as missing because the CLI uses a truthiness check (`if stored_value:`) instead of testing for key presence / `None`.\r\n\r\nEmpty values are valid in `.env` files (`KEY=` or `KEY=\"\"`). The library API already returns them correctly via `get_key` / `dotenv_values`; only the CLI `get` command is wrong.\r\n\r\n## Steps to reproduce\r\n\r\n```python\r\nimport subprocess, sys, tempfile\r\nfrom pathlib import Path\r\nfrom dotenv import set_key\r\n\r\nwith tempfile.TemporaryDirectory() as directory:\r\n    path = Path(directory) / \".env\"\r\n    set_key(path, \"EMPTY\", \"\")\r\n    result = subprocess.run(\r\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\r\n        capture_output=True,\r\n        text=True,\r\n    )\r\n    print(result.returncode, repr(result.stdout))\r\n```\r\n\r\n## Expected behavior\r\n\r\n```text\r\n0 ''\r\n```\r\n\r\n(exit code 0, empty value printed)\r\n\r\n## Actual behavior\r\n\r\n```text\r\n1 ''\r\n```\r\n\r\n(exit code 1 — same as a missing key)\r\n\r\n`dotenv get ZERO` with `ZERO=0` works (exit 0), so only falsy-but-present empty strings are affected.\r\n\r\n## Environment\r\n\r\n- python-dotenv: 1.2.3 (current `main`)\r\n- Python: 3.14\r\n- OS: Windows\r\n\r\n## Suggested fix\r\n\r\nIn `src/dotenv/cli.py` `get`, distinguish missing/`None` from an empty string, e.g. exit only when the key is absent or the stored value is `None`.\r\n",
+   "url": "https://github.com/theskumar/python-dotenv/issues/699",
+   "base": "58f2d7c112235b347040bb5cb579d4ebc0a0ad91",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.31,
+   "kind": "files",
+   "files": [
+    {
+     "path": "src/dotenv/main.py",
+     "lines": 487
+    },
+    {
+     "path": "src/dotenv/cli.py",
+     "lines": 247
+    },
+    {
+     "path": "src/dotenv/parser.py",
+     "lines": 191
+    },
+    {
+     "path": "src/dotenv/variables.py",
+     "lines": 86
+    },
+    {
+     "path": "src/dotenv/__init__.py",
+     "lines": 51
+    },
+    {
+     "path": "src/dotenv/ipython.py",
+     "lines": 50
+    },
+    {
+     "path": "src/dotenv/__main__.py",
+     "lines": 6
+    },
+    {
+     "path": "src/dotenv/version.py",
+     "lines": 1
+    }
+   ]
+  },
+  {
+   "t": 6.06,
+   "kind": "sealed"
+  },
+  {
+   "t": 9.06,
+   "kind": "baseline",
+   "passed": 242,
+   "failed": 15
+  },
+  {
+   "t": 9.16,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 10.04,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 195.92,
+   "kind": "tool",
+   "step": 1,
+   "tool": "read_file",
+   "args": {
+    "path": "src/dotenv/__main__.py",
+    "start": 1,
+    "end": 200
+   },
+   "thought": ""
+  },
+  {
+   "t": 195.97,
+   "kind": "result",
+   "step": 1,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/dotenv/__main__.py, lines 1 to 6 of 6\n    1  \"\"\"Entry point for cli, enables execution with `python -m dotenv`\"\"\"\n    2  \n    3  from .cli import cli\n    4  \n    5  if __name__ == \"__main__\":\n    6      cli()"
+  },
+  {
+   "t": 317.38,
+   "kind": "tool",
+   "step": 2,
+   "tool": "write_test",
+   "args": {
+    "code": "import subprocess\nimport sys\nimport tempfile\nfrom pathlib import Path\nfrom dotenv import set_key\n\n\ndef test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string():\n    \"\"\"The CLI ``get`` command should exit with 0 and print the empty value.\n\n    The current implementation exits with code 1 for empty values because it\n    performs a truthiness check.  This test will fail on the buggy code and\n    pass once the issue is fixed.\n    \"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        path = Path(tmpdir) / \".env\"\n        # Create an empty value: KEY= (or KEY=\"\")\n        set_key(path, \"EMPTY\", \"\")\n        # Run the CLI\n        result = subprocess.run(\n            [sys.executable, \" …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 318.35,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "AssertionError: Expected exit code 0, got 1\nassert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:26: in test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string\n    assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\nE   AssertionError: Expected exit code 0, got 1\nE   assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmpki9n4v0q/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+   "code": "import subprocess\nimport sys\nimport tempfile\nfrom pathlib import Path\nfrom dotenv import set_key\n\n\ndef test_dotenv_get_empty_value_exits_zero_and_outputs_empty_string():\n    \"\"\"The CLI ``get`` command should exit with 0 and print the empty value.\n\n    The current implementation exits with code 1 for empty values because it\n    performs a truthiness check.  This test will fail on the buggy code and\n    pass once the issue is fixed.\n    \"\"\"\n    with tempfile.TemporaryDirectory() as tmpdir:\n        path = Path(tmpdir) / \".env\"\n        # Create an empty value: KEY= (or KEY=\"\")\n        set_key(path, \"EMPTY\", \"\")\n        # Run the CLI\n        result = subprocess.run(\n            [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n            capture_output=True,\n            text=True,\n        )\n        # The command should succeed (return code 0)\n        assert result.returncode == 0, f\"Expected exit code 0, got {result.returncode}\"\n        # And print an empty string (click.echo adds a newline)\n        assert result.stdout.strip() == \"\", f\"Expected empty output, got {result.stdout!r}\"\n"
+  },
+  {
+   "t": 451.99,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 452.05,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 452.15,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 453.03,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 577.09,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import subprocess, sys, tempfile, pathlib\n\nfrom dotenv import set_key\n\n\ndef test_dotenv_cli_get_empty_value(tmp_path):\n    # Create a .env file with an empty value\n    env_path = tmp_path / \".env\"\n    set_key(env_path, \"EMPTY\", \"\")\n\n    # Run the CLI get command\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(env_path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n\n    # The command should succeed (exit code 0) and output an empty string\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 578.05,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-2/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:19: in test_dotenv_cli_get_empty_value\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-2/test_dotenv_cli_get_empty_valu0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+   "code": "import subprocess, sys, tempfile, pathlib\n\nfrom dotenv import set_key\n\n\ndef test_dotenv_cli_get_empty_value(tmp_path):\n    # Create a .env file with an empty value\n    env_path = tmp_path / \".env\"\n    set_key(env_path, \"EMPTY\", \"\")\n\n    # Run the CLI get command\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(env_path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n\n    # The command should succeed (exit code 0) and output an empty string\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n"
+  },
+  {
+   "t": 728.05,
+   "kind": "review",
+   "changed": true,
+   "reason": "The test fails on the unfixed code.",
+   "code": "import subprocess\nimport sys\nfrom dotenv import set_key\n\n\ndef test_dotenv_cli_get_empty_value(tmp_path):\n    # Create a .env file with an empty value\n    env_path = tmp_path / \".env\"\n    set_key(env_path, \"EMPTY\", \"\")\n\n    # Run the CLI get command\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(env_path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n\n    # The command should succeed (exit code 0) and output an empty string\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n"
+  },
+  {
+   "t": 728.1,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 728.1,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 729.93,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 730.44,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'"
+  },
+  {
+   "t": 731.82,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 242
+  },
+  {
+   "t": 731.82,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 733.71,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 734.23,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'"
+  },
+  {
+   "t": 735.62,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 242
+  },
+  {
+   "t": 735.62,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 737.5,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 738.02,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'"
+  },
+  {
+   "t": 739.46,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 242
+  },
+  {
+   "t": 739.56,
+   "kind": "attempt",
+   "n": 3
+  },
+  {
+   "t": 740.43,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 880.73,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef run_get(file_path, key):\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(file_path), \"get\", key],\n        capture_output=True,\n        text=True,\n    )\n    return result\n\n\ndef test_dotenv_get_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text(\"EMPTY=\\n\")\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n\n\ndef test_dotenv_get_quoted_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n       …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 881.79,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:18: in test_dotenv_get_empty_value_exits_success\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/tmp5_br81ls/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+   "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef run_get(file_path, key):\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(file_path), \"get\", key],\n        capture_output=True,\n        text=True,\n    )\n    return result\n\n\ndef test_dotenv_get_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text(\"EMPTY=\\n\")\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n\n\ndef test_dotenv_get_quoted_empty_value_exits_success():\n    with tempfile.TemporaryDirectory() as tmp:\n        path = pathlib.Path(tmp) / \".env\"\n        path.write_text('EMPTY=\"\"\\n')\n        result = run_get(path, \"EMPTY\")\n        assert result.returncode == 0\n        assert result.stdout.strip() == \"\"\n"
+  },
+  {
+   "t": 1048.26,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 1048.31,
+   "kind": "attempt_end",
+   "n": 3,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 1048.31,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 1050.68,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1051.2,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'"
+  },
+  {
+   "t": 1051.76,
+   "kind": "exam",
+   "test": 3,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1053.13,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 242
+  },
+  {
+   "t": 1053.13,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 1055.57,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1056.08,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'"
+  },
+  {
+   "t": 1056.64,
+   "kind": "exam",
+   "test": 3,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1058.01,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 242
+  },
+  {
+   "t": 1058.01,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 1060.42,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1060.92,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:20: in test_dotenv_cli_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'"
+  },
+  {
+   "t": 1061.48,
+   "kind": "exam",
+   "test": 3,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1062.85,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 242
+  },
+  {
+   "t": 1062.85,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 242 of the project's tests. 1 other test does not."
+  },
+  {
+   "t": 1062.85,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 242 of the project's tests. 1 other test does not."
+  },
+  {
+   "t": 1062.85,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 242 of the project's tests. 1 other test does not."
+  }
+ ],
+ "case": "python-dotenv-699",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

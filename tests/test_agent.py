@@ -5,7 +5,7 @@ import json
 import httpx
 import pytest
 
-from goldseam.agent import Limits
+from goldseam.agent import REVIEW, Limits
 from goldseam.github import GitHubError, Issue, parse_issue_url
 from goldseam.jury import solve
 from goldseam.llm import LLM, LLMError, Reply, ToolCall
@@ -20,14 +20,20 @@ class Script:
     """Plays back a fixed list of tool calls."""
 
     tokens_in = tokens_out = 0
+    review = ""  # what the second look at a test sends back
 
     def __init__(self, *calls):
         self.calls, self.seen = list(calls), []
+
+    def usage(self):
+        return {}
 
     def chat(self, messages, tools=None, max_tokens=0):
         self.seen.append((messages[-1]["content"], [t["function"]["name"] for t in tools or []]))
         if not tools:
             return Reply("Because the default was ignored.", [], {})
+        if messages[0]["content"] == REVIEW:
+            return Reply("", [ToolCall("r", "write_test", {"code": self.review})] if self.review else [], {})
         if not self.calls:
             return Reply("I am done.", [], {})
         name, args = self.calls.pop(0)

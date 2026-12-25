@@ -1,0 +1,488 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "python-humanize/humanize",
+  "number": 333,
+  "title": "naturaldelta() raises OverflowError on float('inf') instead of returning it unchanged",
+  "body": "### Summary\n`naturaldelta()` documents that a non-finite float value is \"returned unchanged.\" `nan` is handled (its `int()` raises `ValueError`, which is caught), but `float('inf')`/`float('-inf')` raise an uncaught `OverflowError` from `int(value)`, because the `except (ValueError, TypeError)` clause omits `OverflowError`. The behavior is asymmetric and contradicts the docstring.\n\n### Reproduction\n```python\nimport humanize\nprint(humanize.naturaldelta(float(\"nan\")))   # 'nan'   (handled)\nprint(humanize.naturaldelta(float(\"inf\")))   # OverflowError: cannot convert float infinity to integer\n```\n\n### Expected\n`naturaldelta(float(\"inf\"))` returns the value unchanged (symmetric with `nan`), per the docstring.\n\n### Actual\nUncaught `OverflowError`.\n\n### Fix sketch\nInclude `OverflowError` in the caught exceptions around the `int(value)` guard (time.py ~L149).\n\n### Environment\nhumanize 4.15.1.dev (main @ c2c410c), Python 3.12.\n",
+  "url": "https://github.com/python-humanize/humanize/issues/333",
+  "base": "08cf2c3026cfd7c553e397e1d91ea069eb2a4978",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T20:42:29+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import math\nimport humanize\n\n\ndef test_naturaldelta_infinite_returns_inf():\n    # Infinity should be returned unchanged, not raise OverflowError\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\n    assert math.isinf(humanize.naturaldelta(float(\"inf\")))\n    assert humanize.naturaldelta(-float(\"inf\")) == -float(\"inf\")\n    assert math.isinf(humanize.naturaldelta(-float(\"inf\")))\n\n\ndef test_naturaldelta_nan_returns_nan():\n    # NaN should also be returned unchanged\n    assert math.isnan(humanize.naturaldelta(float(\"nan\")))\n",
+   "evidence": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:7: in test_naturaldelta_infinite_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+   "steps": 2,
+   "seconds": 293.9,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport humanize\n\n# naturaldelta should return the string representation of non-finite floats unchanged.\n# The current implementation raises OverflowError for infinities.\n\n@pytest.mark.parametrize(\"val\", [float(\"inf\"), float(\"-inf\")])\ndef test_naturaldelta_infinity(val):\n    # Expect the string representation of the float value.\n    assert humanize.naturaldelta(val) == str(val)\n",
+   "evidence": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:10: in test_naturaldelta_infinity\n    assert humanize.naturaldelta(val) == str(val)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+   "steps": 5,
+   "seconds": 341.8,
+   "n": 2,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import humanize\n\n\ndef test_naturaldelta_inf_returns_inf():\n    \"\"\"naturaldelta should return the string representation of infinity unchanged.\"\"\"\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n\n\ndef test_naturaldelta_neg_inf_returns_neg_inf():\n    assert humanize.naturaldelta(float(\"-inf\")) == \"-inf\"\n",
+   "evidence": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:6: in test_naturaldelta_inf_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+   "steps": 5,
+   "seconds": 347.5,
+   "n": 3,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 720 of the project's tests. 1 other test does not.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import math\nimport humanize\n\n\ndef test_naturaldelta_infinite_returns_inf():\n    # Infinity should be returned unchanged, not raise OverflowError\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\n    assert math.isinf(humanize.naturaldelta(float(\"inf\")))\n    assert humanize.naturaldelta(-float(\"inf\")) == -float(\"inf\")\n    assert math.isinf(humanize.naturaldelta(-float(\"inf\")))\n\n\ndef test_naturaldelta_nan_returns_nan():\n    # NaN should also be returned unchanged\n    assert math.isnan(humanize.naturaldelta(float(\"nan\")))\n",
+     "ok": false,
+     "before": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:7: in test_naturaldelta_infinite_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+     "after": "AssertionError: assert 'inf' == inf\n +  where 'inf' = <function naturaldelta at 0x7f660a889c60>(inf)\n +    where <function naturaldelta at 0x7f660a889c60> = humanize.naturaldelta\n +    and   inf = float('inf')\n +  and   inf = float('inf')\ntest_goldseam_repro.py:7: in test_naturaldelta_infinite_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\nE   AssertionError: assert 'inf' == inf\nE    +  where 'inf' = <function naturaldelta at 0x7f660a889c60>(inf)\nE    +    where <function naturaldelta at 0x7f660a889c60> = humanize.naturaldelta\nE    +    and   inf = float('inf')\nE    +  and   inf = float('inf')",
+     "cases": {
+      "test_naturaldelta_infinite_returns_inf": false,
+      "test_naturaldelta_nan_returns_nan": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport humanize\n\n# naturaldelta should return the string representation of non-finite floats unchanged.\n# The current implementation raises OverflowError for infinities.\n\n@pytest.mark.parametrize(\"val\", [float(\"inf\"), float(\"-inf\")])\ndef test_naturaldelta_infinity(val):\n    # Expect the string representation of the float value.\n    assert humanize.naturaldelta(val) == str(val)\n",
+     "ok": true,
+     "before": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:10: in test_naturaldelta_infinity\n    assert humanize.naturaldelta(val) == str(val)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+     "after": "",
+     "cases": {
+      "test_naturaldelta_infinity[-inf]": true,
+      "test_naturaldelta_infinity[inf]": true
+     },
+     "gained": [
+      "test_naturaldelta_infinity[-inf]",
+      "test_naturaldelta_infinity[inf]"
+     ]
+    },
+    {
+     "n": 3,
+     "code": "import humanize\n\n\ndef test_naturaldelta_inf_returns_inf():\n    \"\"\"naturaldelta should return the string representation of infinity unchanged.\"\"\"\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n\n\ndef test_naturaldelta_neg_inf_returns_neg_inf():\n    assert humanize.naturaldelta(float(\"-inf\")) == \"-inf\"\n",
+     "ok": true,
+     "before": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:6: in test_naturaldelta_inf_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+     "after": "",
+     "cases": {
+      "test_naturaldelta_inf_returns_inf": true,
+      "test_naturaldelta_neg_inf_returns_neg_inf": true
+     },
+     "gained": [
+      "test_naturaldelta_inf_returns_inf",
+      "test_naturaldelta_neg_inf_returns_neg_inf"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 1018.3,
+ "steps": 12,
+ "baseline_passed": 720,
+ "usage": {
+  "tokens_in": 19362,
+  "tokens_out": 4429,
+  "tokens_cached": 13841,
+  "calls": 12,
+  "waited": 0,
+  "thinking": 974.7
+ },
+ "patches": {
+  "maintainers": "diff --git a/src/humanize/time.py b/src/humanize/time.py\nindex 4a07d52..975cc03 100644\n--- a/src/humanize/time.py\n+++ b/src/humanize/time.py\n@@ -153,6 +153,16 @@ def naturaldelta(\n             delta = dt.timedelta(seconds=value)\n         except (ValueError, TypeError):\n             return str(value)\n+        except OverflowError:\n+            # `int(value)` raises OverflowError for non-finite floats (inf/-inf),\n+            # which, like NaN, are returned unchanged. A too-large *finite* value\n+            # (whose OverflowError comes from `timedelta`) is still raised, per\n+            # the documented `OverflowError` contract.\n+            import math\n+\n+            if not math.isfinite(value):\n+                return str(value)\n+            raise\n \n     use_months = months\n \n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "python-humanize/humanize",
+   "number": 333,
+   "title": "naturaldelta() raises OverflowError on float('inf') instead of returning it unchanged",
+   "body": "### Summary\n`naturaldelta()` documents that a non-finite float value is \"returned unchanged.\" `nan` is handled (its `int()` raises `ValueError`, which is caught), but `float('inf')`/`float('-inf')` raise an uncaught `OverflowError` from `int(value)`, because the `except (ValueError, TypeError)` clause omits `OverflowError`. The behavior is asymmetric and contradicts the docstring.\n\n### Reproduction\n```python\nimport humanize\nprint(humanize.naturaldelta(float(\"nan\")))   # 'nan'   (handled)\nprint(humanize.naturaldelta(float(\"inf\")))   # OverflowError: cannot convert float infinity to integer\n```\n\n### Expected\n`naturaldelta(float(\"inf\"))` returns the value unchanged (symmetric with `nan`), per the docstring.\n\n### Actual\nUncaught `OverflowError`.\n\n### Fix sketch\nInclude `OverflowError` in the caught exceptions around the `int(value)` guard (time.py ~L149).\n\n### Environment\nhumanize 4.15.1.dev (main @ c2c410c), Python 3.12.\n",
+   "url": "https://github.com/python-humanize/humanize/issues/333",
+   "base": "08cf2c3026cfd7c553e397e1d91ea069eb2a4978",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.56,
+   "kind": "files",
+   "files": [
+    {
+     "path": "src/humanize/time.py",
+     "lines": 692
+    },
+    {
+     "path": "src/humanize/number.py",
+     "lines": 571
+    },
+    {
+     "path": "src/humanize/i18n.py",
+     "lines": 197
+    },
+    {
+     "path": "src/humanize/filesize.py",
+     "lines": 110
+    },
+    {
+     "path": "src/humanize/__init__.py",
+     "lines": 58
+    },
+    {
+     "path": "src/humanize/lists.py",
+     "lines": 38
+    }
+   ]
+  },
+  {
+   "t": 5.02,
+   "kind": "sealed"
+  },
+  {
+   "t": 16.36,
+   "kind": "baseline",
+   "passed": 720,
+   "failed": 0
+  },
+  {
+   "t": 16.47,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 17.16,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 186.17,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import math\nimport humanize\n\n\ndef test_naturaldelta_infinite_returns_inf():\n    # Infinity should be returned unchanged, not raise OverflowError\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\n    assert math.isinf(humanize.naturaldelta(float(\"inf\")))\n    assert humanize.naturaldelta(-float(\"inf\")) == -float(\"inf\")\n    assert math.isinf(humanize.naturaldelta(-float(\"inf\")))\n\n\ndef test_naturaldelta_nan_returns_nan():\n    # NaN should also be returned unchanged\n    assert math.isnan(humanize.naturaldelta(float(\"nan\")))\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 187.39,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:7: in test_naturaldelta_infinite_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+   "code": "import math\nimport humanize\n\n\ndef test_naturaldelta_infinite_returns_inf():\n    # Infinity should be returned unchanged, not raise OverflowError\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\n    assert math.isinf(humanize.naturaldelta(float(\"inf\")))\n    assert humanize.naturaldelta(-float(\"inf\")) == -float(\"inf\")\n    assert math.isinf(humanize.naturaldelta(-float(\"inf\")))\n\n\ndef test_naturaldelta_nan_returns_nan():\n    # NaN should also be returned unchanged\n    assert math.isnan(humanize.naturaldelta(float(\"nan\")))\n"
+  },
+  {
+   "t": 310.35,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 310.4,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 310.51,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 311.21,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 367.47,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "def naturaldelta",
+    "path": "src/humanize"
+   },
+   "thought": ""
+  },
+  {
+   "t": 367.52,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "src/humanize/time.py:97:def naturaldelta(\n"
+  },
+  {
+   "t": 378.55,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "path": "src/humanize/time.py",
+    "start": 90,
+    "end": 180
+   },
+   "thought": ""
+  },
+  {
+   "t": 378.6,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/humanize/time.py, lines 90 to 180 of 692\n   90              delta = dt.timedelta(seconds=value)\n   91              date = now - delta\n   92          except (ValueError, TypeError):\n   93              return None, value\n   94      return date, _abs_timedelta(delta)\n   95  \n   96  \n   97  def naturaldelta(\n   98      value: dt.timedelta | float,\n   99      months: bool = True,\n  100      minimum_unit: str = \"seconds\",\n  101  ) -> str:\n  102      \"\"\"Return a natural representation of a timedelta or number of seconds.\n  103  \n  104      This is similar to `naturaltime`, but does not add tense to the result.\n  105  \n  106      The timedelta will be rounded to the nearest unit that makes sense.\n  107  \n  108      Args:\n  109          value (datetime.timedelta, int or float): A timedelta or a number of seconds.\n  110          months (bool): If `True`, then a number of months (based on 30.5 days) will be\n  111              used for fuzziness between years.\n  112          minimum_unit (str): The lowest unit that can be used.\n  113  \n  114      Returns:\n  115          str (str or `value`): A natural representation of the amount of time\n  116              elapsed unless `value` is not datetime.timedelta or cannot be\n  117              converted to int (cannot be float due to 'inf' or 'nan').\n  118              In that case, a `value` is returned unchanged.\n  119  \n  120      Raises:\n  121          OverflowError: If `value` is too large to convert to datetime.timedelta.\n  122  \n  123      Examples:\n  124          Compare two timestamps in a custom local timezone::\n  125  \n  126    "
+  },
+  {
+   "t": 502.12,
+   "kind": "tool",
+   "step": 3,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport humanize\n\n# Test that naturaldelta returns the string representation of non-finite floats unchanged.\n# This should handle both positive and negative infinity.\n\n@pytest.mark.parametrize(\"val\", [float(\"inf\"), float(\"-inf\")])\ndef test_naturaldelta_nonfinite_infinity(val):\n    # The expected output is the string representation of the float value.\n    assert humanize.naturaldelta(val) == str(val)\n\n# Also test that NaN is handled correctly.\n\ndef test_naturaldelta_nan():\n    assert humanize.naturaldelta(float(\"nan\")) == \"nan\"\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 503.35,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "These pass on the unfixed code, so they do not show the bug: test_naturaldelta_nan. Remove them, and check that nothing in the file expects the buggy behaviour.",
+   "detail": "",
+   "code": "import pytest\nimport humanize\n\n# Test that naturaldelta returns the string representation of non-finite floats unchanged.\n# This should handle both positive and negative infinity.\n\n@pytest.mark.parametrize(\"val\", [float(\"inf\"), float(\"-inf\")])\ndef test_naturaldelta_nonfinite_infinity(val):\n    # The expected output is the string representation of the float value.\n    assert humanize.naturaldelta(val) == str(val)\n\n# Also test that NaN is handled correctly.\n\ndef test_naturaldelta_nan():\n    assert humanize.naturaldelta(float(\"nan\")) == \"nan\"\n"
+  },
+  {
+   "t": 570.43,
+   "kind": "tool",
+   "step": 4,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport humanize\n\n# naturaldelta should return the string representation of non-finite floats unchanged.\n# The current implementation raises OverflowError for infinities.\n\n@pytest.mark.parametrize(\"val\", [float(\"inf\"), float(\"-inf\")])\ndef test_naturaldelta_infinity(val):\n    # Expect the string representation of the float value.\n    assert humanize.naturaldelta(val) == str(val)\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 571.64,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:10: in test_naturaldelta_infinity\n    assert humanize.naturaldelta(val) == str(val)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+   "code": "import pytest\nimport humanize\n\n# naturaldelta should return the string representation of non-finite floats unchanged.\n# The current implementation raises OverflowError for infinities.\n\n@pytest.mark.parametrize(\"val\", [float(\"inf\"), float(\"-inf\")])\ndef test_naturaldelta_infinity(val):\n    # Expect the string representation of the float value.\n    assert humanize.naturaldelta(val) == str(val)\n"
+  },
+  {
+   "t": 652.28,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 652.34,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 652.34,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 654.61,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "AssertionError: assert 'inf' == inf\n +  where 'inf' = <function naturaldelta at 0x7fccc5c9dc60>(inf)\n +    where <function naturaldelta at 0x7fccc5c9dc60> = humanize.naturaldelta\n +    and   inf = float('inf')\n +  and   inf = float('inf')\ntest_goldseam_repro.py:7: in test_naturaldelta_infinite_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\nE   AssertionError: assert 'inf' == inf\nE    +  where 'inf' = <function naturaldelta at 0x7fccc5c9dc60>(inf)\nE    +    where <function naturaldelta at 0x7fccc5c9dc60> = humanize.naturaldelta\nE    +    and   inf = float('inf')\nE    +  and   inf = float('inf')"
+  },
+  {
+   "t": 655.25,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 660.9,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 720
+  },
+  {
+   "t": 661.0,
+   "kind": "attempt",
+   "n": 3
+  },
+  {
+   "t": 661.69,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 694.22,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "def naturaldelta",
+    "path": "src/humanize"
+   },
+   "thought": ""
+  },
+  {
+   "t": 694.28,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "src/humanize/time.py:97:def naturaldelta(\n"
+  },
+  {
+   "t": 705.27,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "path": "src/humanize/time.py",
+    "start": 120,
+    "end": 200
+   },
+   "thought": ""
+  },
+  {
+   "t": 705.32,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/humanize/time.py, lines 120 to 200 of 692\n  120      Raises:\n  121          OverflowError: If `value` is too large to convert to datetime.timedelta.\n  122  \n  123      Examples:\n  124          Compare two timestamps in a custom local timezone::\n  125  \n  126          ```pycon\n  127          >>> import datetime as dt\n  128          >>> from dateutil.tz import gettz\n  129  \n  130          >>> berlin = gettz(\"Europe/Berlin\")\n  131          >>> now = dt.datetime.now(tz=berlin)\n  132          >>> later = now + dt.timedelta(minutes=30)\n  133  \n  134          >>> assert naturaldelta(later - now) == \"30 minutes\"\n  135          True\n  136          ```\n  137  \n  138      \"\"\"\n  139      import datetime as dt\n  140  \n  141      tmp = Unit[minimum_unit.upper()]\n  142      if tmp not in (Unit.SECONDS, Unit.MILLISECONDS, Unit.MICROSECONDS):\n  143          msg = f\"Minimum unit '{minimum_unit}' not supported\"\n  144          raise ValueError(msg)\n  145      min_unit = tmp\n  146  \n  147      if isinstance(value, dt.timedelta):\n  148          delta = value\n  149      else:\n  150          try:\n  151              int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n  152              value = float(value)\n  153              delta = dt.timedelta(seconds=value)\n  154          except (ValueError, TypeError):\n  155              return str(value)\n  156  \n  157      use_months = months\n  158  \n  159      delta = abs(delta)\n  160      years = delta.days // 365\n  161      days = delta.days % 365\n  162      num_months = round(days / 30.5)\n  163  \n  164      if years == 0 and days < 1:\n"
+  },
+  {
+   "t": 824.34,
+   "kind": "tool",
+   "step": 3,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport humanize\n\ndef test_naturaldelta_inf_returns_inf():\n    \"\"\"naturaldelta should return the string representation of infinity unchanged.\"\"\"\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n\n# Also check that -inf is handled the same way\n\ndef test_naturaldelta_neg_inf_returns_neg_inf():\n    assert humanize.naturaldelta(float(\"-inf\")) == \"-inf\"\n\n# Verify that nan returns 'nan' unchanged (existing behaviour)\n\ndef test_naturaldelta_nan_returns_nan():\n    assert humanize.naturaldelta(float(\"nan\")) == \"nan\"\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 825.56,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "These pass on the unfixed code, so they do not show the bug: test_naturaldelta_nan_returns_nan. Remove them, and check that nothing in the file expects the buggy behaviour.",
+   "detail": "",
+   "code": "import pytest\nimport humanize\n\ndef test_naturaldelta_inf_returns_inf():\n    \"\"\"naturaldelta should return the string representation of infinity unchanged.\"\"\"\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n\n# Also check that -inf is handled the same way\n\ndef test_naturaldelta_neg_inf_returns_neg_inf():\n    assert humanize.naturaldelta(float(\"-inf\")) == \"-inf\"\n\n# Verify that nan returns 'nan' unchanged (existing behaviour)\n\ndef test_naturaldelta_nan_returns_nan():\n    assert humanize.naturaldelta(float(\"nan\")) == \"nan\"\n"
+  },
+  {
+   "t": 892.66,
+   "kind": "tool",
+   "step": 4,
+   "tool": "write_test",
+   "args": {
+    "code": "import humanize\n\n\ndef test_naturaldelta_inf_returns_inf():\n    \"\"\"naturaldelta should return the string representation of infinity unchanged.\"\"\"\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n\n\ndef test_naturaldelta_neg_inf_returns_neg_inf():\n    assert humanize.naturaldelta(float(\"-inf\")) == \"-inf\"\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 893.88,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "OverflowError: cannot convert float infinity to integer\ntest_goldseam_repro.py:6: in test_naturaldelta_inf_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/humanize/time.py:151: in naturaldelta\n    int(value)  # Explicitly don't support string such as \"NaN\" or \"inf\"\n    ^^^^^^^^^^\nE   OverflowError: cannot convert float infinity to integer",
+   "code": "import humanize\n\n\ndef test_naturaldelta_inf_returns_inf():\n    \"\"\"naturaldelta should return the string representation of infinity unchanged.\"\"\"\n    assert humanize.naturaldelta(float(\"inf\")) == \"inf\"\n\n\ndef test_naturaldelta_neg_inf_returns_neg_inf():\n    assert humanize.naturaldelta(float(\"-inf\")) == \"-inf\"\n"
+  },
+  {
+   "t": 1008.46,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 1008.51,
+   "kind": "attempt_end",
+   "n": 3,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 1008.51,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 1011.44,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "AssertionError: assert 'inf' == inf\n +  where 'inf' = <function naturaldelta at 0x7f660a889c60>(inf)\n +    where <function naturaldelta at 0x7f660a889c60> = humanize.naturaldelta\n +    and   inf = float('inf')\n +  and   inf = float('inf')\ntest_goldseam_repro.py:7: in test_naturaldelta_infinite_returns_inf\n    assert humanize.naturaldelta(float(\"inf\")) == float(\"inf\")\nE   AssertionError: assert 'inf' == inf\nE    +  where 'inf' = <function naturaldelta at 0x7f660a889c60>(inf)\nE    +    where <function naturaldelta at 0x7f660a889c60> = humanize.naturaldelta\nE    +    and   inf = float('inf')\nE    +  and   inf = float('inf')"
+  },
+  {
+   "t": 1012.09,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1012.71,
+   "kind": "exam",
+   "test": 3,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1018.26,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 720
+  },
+  {
+   "t": 1018.26,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 720 of the project's tests. 1 other test does not."
+  }
+ ],
+ "case": "humanize-333",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

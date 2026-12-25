@@ -49,7 +49,7 @@ def solve(
 
     out = Outcome("error", "")
     try:
-        files = _prepare(work, emit)
+        files = prepare(work, emit)
         out.baseline_passed = len(work.baseline.passed)
         _attempts(issue, work, llm, emit, limits, tries, files, out)
     except (LLMError, RuntimeError) as exc:
@@ -63,7 +63,7 @@ def solve(
     return out
 
 
-def _prepare(work: Workspace, emit: Callable) -> list[dict]:
+def prepare(work: Workspace, emit: Callable) -> list[dict]:
     emit("stage", stage="prepare")
     work.checkout()
     files = work.source_files()

@@ -1,0 +1,48 @@
+name: Goldseam check
+description: Checks whether a pull request really fixes the issue it links, with tests written without seeing the fix.
+inputs:
+  api-key:
+    description: Key for the model provider. Without one, as on pull requests from forks, the check is skipped.
+    default: ""
+  provider:
+    description: groq, gemini or openrouter
+    default: groq
+  model:
+    description: Model name, if not the provider's default
+    default: ""
+  pull-request:
+    description: Link of the pull request
+    default: ${{ github.event.pull_request.html_url }}
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: false
+    - name: Check the fix
+      shell: bash
+      env:
+        API_KEY: ${{ inputs.api-key }}
+        PROVIDER: ${{ inputs.provider }}
+        GOLDSEAM_MODEL: ${{ inputs.model }}
+        PULL: ${{ inputs.pull-request }}
+        GITHUB_TOKEN: ${{ github.token }}
+        ACTION: ${{ github.action_path }}
+      run: |
+        case "$PROVIDER" in
+          groq) export GROQ_API_KEY="$API_KEY" ;;
+          gemini) export GEMINI_API_KEY="$API_KEY" ;;
+          openrouter) export OPENROUTER_API_KEY="$API_KEY" ;;
+          *) echo "::error::provider must be groq, gemini or openrouter"; exit 2 ;;
+        esac
+        if [ -z "$API_KEY" ]; then
+          echo "## Goldseam did not check this" >> "$GITHUB_STEP_SUMMARY"
+          echo "There is no model key here. GitHub does not give keys to pull requests from forks." >> "$GITHUB_STEP_SUMMARY"
+          exit 0
+        fi
+        code=0
+        uv run --no-dev --locked --project "$ACTION" goldseam --provider "$PROVIDER" --sandbox docker \
+          check --pr "$PULL" --summary "$GITHUB_STEP_SUMMARY" || code=$?
+        # The result is a report, not a gate: only a check that could not run is flagged.
+        if [ "$code" = 2 ]; then echo "::warning::Goldseam could not check this pull request. See the job summary."; fi
+        [ "$code" -le 3 ]

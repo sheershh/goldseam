@@ -72,6 +72,62 @@ To rerun the benchmark for free, fork the repository and start the `bench` workf
 
 To follow a run live in the browser, run `uv run goldseam --sandbox docker serve`, then `GOLDSEAM_API=http://127.0.0.1:8000 npm run dev` in `web/`.
 
+## Check somebody else's fix
+
+`goldseam check` judges a fix that a person or another AI tool wrote. The model writes two separate tests from the issue alone and never sees the fix. Both must fail on the original code. If they disagree about the fix, a third one is written. Then the fix is applied, and the two tests and the project's own suite are run.
+
+| Result | When |
+|---|---|
+| Holds | Two tests now pass, and nothing that passed before fails |
+| Does not hold | One of the project's own tests passed before and now fails |
+| Can't tell | Two new tests still fail, the tests disagree, or two valid tests could not be written. The tests are shown so you can read them |
+
+```sh
+uv run goldseam --sandbox docker check --pr https://github.com/owner/repo/pull/123
+uv run goldseam --sandbox docker check https://github.com/owner/repo/issues/12 --patch fix.diff
+```
+
+It works on public Python repositories.
+
+### How accurate it is
+
+Not accurate enough to rely on yet. It was run twice on the 15 benchmark issues, against 46 fixes already known to be right or wrong. This is the second run, which took a median of 17 minutes per issue on a free CPU runner:
+
+| | Holds | Can't tell | Does not hold |
+|---|---|---|---|
+| 34 right fixes | 24 | 10 | 0 |
+| 5 wrong fixes that looked finished | 4 | 1 | 0 |
+| 7 wrong fixes that were unfinished | 1 | 0 | 6 |
+
+- "Holds" was correct for 24 of 29 fixes and it missed most of the convincing wrong ones, which is the case that matters most.
+- Four of the five convincing wrong fixes do what the issue text says and passed. They count as wrong because the maintainers' tests expect something the issue does not mention, such as "-" for an empty cell. Tests written from the issue alone cannot catch that.
+- All 6 rejections came from the project's own tests, which any CI run would also catch.
+- The table uses the current decision rule on the recorded test results. During the run itself, two failing new tests were enough to reject a fix, and that rejected 10 right fixes and only 1 more wrong one. The rule was changed after seeing this.
+- The tool was adjusted using these same issues, so expect lower numbers on new ones.
+
+Both runs are in `runs/check-v1-gpt-oss-20b` and `runs/check-v2-gpt-oss-20b`, with the verdicts given at the time. `uv run python bench/check_report.py <folder>` scores them, and `--today` applies the current rule.
+
+To run it on every pull request that says "Fixes #12", add this workflow and a `GROQ_API_KEY` secret:
+
+```yaml
+name: goldseam
+on: pull_request
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: sheershh/goldseam@main
+        with:
+          api-key: ${{ secrets.GROQ_API_KEY }}
+```
+
+The result goes in the job summary. It never comments, pushes or merges, and it does not block the pull request. Pull requests from forks get no key, so they are skipped.
+
 ## Safety
 
 Issue text and repository code are untrusted. They run only inside the sandbox, which holds no secrets and has no network once dependencies are installed. Installing dependencies does run with network access. Goldseam never writes to GitHub: it prints a patch and leaves the pull request to you.

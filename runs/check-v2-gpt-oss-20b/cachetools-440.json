@@ -1,0 +1,417 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "tkem/cachetools",
+  "number": 440,
+  "title": "Failed TTL expiration calculation leaves an unusable cache entry",
+  "body": "**Describe the bug**\n\nOn current master (9976f1a), `TTLCache.__setitem__` inserts the value and creates its expiration link before computing `timer() + ttl`. If that expression raises, the rejected entry remains in the cache with an unset expiration. A subsequent membership check raises `TypeError` instead of reporting that the entry was not inserted.\n\nThe documented datetime/timedelta timer combination can produce this without an invalid type, for example when the expiration falls beyond datetime's range.\n\n**Expected result**\n\nAn insertion whose expiration cannot be computed should raise the original arithmetic error without adding an unusable entry.\n\n**Actual result**\n\nThe insertion raises `OverflowError`, then checking membership raises `TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'`.\n\n**Reproduction steps**\n\n```python\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\ncache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\ntry:\n    cache['overflow'] = 1\nexcept OverflowError:\n    pass\nprint('overflow' in cache)  # raises TypeError\n```\n\nI have a small fix that computes the expiration before mutating the cache, with a regression test. The full tox suite passes locally.\n",
+  "url": "https://github.com/tkem/cachetools/issues/440",
+  "base": "f4f288579dc3c8f82f62d0eaca7774303d9d3768",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T20:37:32+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttlcache_overflow_insertion():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After a failed insertion the entry should not be present.\n    assert 'overflow' not in cache\n    assert len(cache) == 0\n",
+   "evidence": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:11: in test_ttlcache_overflow_insertion\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+   "steps": 2,
+   "seconds": 497.2,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttl_cache_expiration_error():\n    # Use a timer that returns datetime.max; adding a ttl of 1 day will overflow\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    # Inserting should raise an OverflowError, and no entry should be added\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # Membership check should simply return False (no entry), not raise a TypeError\n    assert 'overflow' not in cache\n",
+   "evidence": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:13: in test_ttl_cache_expiration_error\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+   "steps": 2,
+   "seconds": 244.9,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 346 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttlcache_overflow_insertion():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After a failed insertion the entry should not be present.\n    assert 'overflow' not in cache\n    assert len(cache) == 0\n",
+     "ok": true,
+     "before": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:11: in test_ttlcache_overflow_insertion\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+     "after": "",
+     "cases": {
+      "test_ttlcache_overflow_insertion": true
+     },
+     "gained": [
+      "test_ttlcache_overflow_insertion"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttl_cache_expiration_error():\n    # Use a timer that returns datetime.max; adding a ttl of 1 day will overflow\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    # Inserting should raise an OverflowError, and no entry should be added\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # Membership check should simply return False (no entry), not raise a TypeError\n    assert 'overflow' not in cache\n",
+     "ok": true,
+     "before": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:13: in test_ttl_cache_expiration_error\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+     "after": "",
+     "cases": {
+      "test_ttl_cache_expiration_error": true
+     },
+     "gained": [
+      "test_ttl_cache_expiration_error"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 346 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttlcache_overflow_insertion():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After a failed insertion the entry should not be present.\n    assert 'overflow' not in cache\n    assert len(cache) == 0\n",
+     "ok": true,
+     "before": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:11: in test_ttlcache_overflow_insertion\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+     "after": "",
+     "cases": {
+      "test_ttlcache_overflow_insertion": true
+     },
+     "gained": [
+      "test_ttlcache_overflow_insertion"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttl_cache_expiration_error():\n    # Use a timer that returns datetime.max; adding a ttl of 1 day will overflow\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    # Inserting should raise an OverflowError, and no entry should be added\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # Membership check should simply return False (no entry), not raise a TypeError\n    assert 'overflow' not in cache\n",
+     "ok": true,
+     "before": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:13: in test_ttl_cache_expiration_error\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+     "after": "",
+     "cases": {
+      "test_ttl_cache_expiration_error": true
+     },
+     "gained": [
+      "test_ttl_cache_expiration_error"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-2": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 346 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttlcache_overflow_insertion():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After a failed insertion the entry should not be present.\n    assert 'overflow' not in cache\n    assert len(cache) == 0\n",
+     "ok": true,
+     "before": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:11: in test_ttlcache_overflow_insertion\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+     "after": "",
+     "cases": {
+      "test_ttlcache_overflow_insertion": true
+     },
+     "gained": [
+      "test_ttlcache_overflow_insertion"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttl_cache_expiration_error():\n    # Use a timer that returns datetime.max; adding a ttl of 1 day will overflow\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    # Inserting should raise an OverflowError, and no entry should be added\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # Membership check should simply return False (no entry), not raise a TypeError\n    assert 'overflow' not in cache\n",
+     "ok": true,
+     "before": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:13: in test_ttl_cache_expiration_error\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+     "after": "",
+     "cases": {
+      "test_ttl_cache_expiration_error": true
+     },
+     "gained": [
+      "test_ttl_cache_expiration_error"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 778.3,
+ "steps": 4,
+ "baseline_passed": 346,
+ "usage": {
+  "tokens_in": 8018,
+  "tokens_out": 2795,
+  "tokens_cached": 3595,
+  "calls": 4,
+  "waited": 0,
+  "thinking": 737.1
+ },
+ "patches": {
+  "maintainers": "diff --git a/src/cachetools/__init__.py b/src/cachetools/__init__.py\nindex ac02074..3b6d857 100644\n--- a/src/cachetools/__init__.py\n+++ b/src/cachetools/__init__.py\n@@ -495,6 +495,7 @@ class TTLCache(_TimedCache):\n \n     def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n         with self.timer as time:\n+            expires = time + self.__ttl\n             self.expire(time)\n             cache_setitem(self, key, value)\n         try:\n@@ -503,7 +504,7 @@ class TTLCache(_TimedCache):\n             self.__links[key] = link = TTLCache._Link(key)\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expires\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n         prev.next = root.prev = link\n",
+  "attempt-1": "diff --git a/src/cachetools/__init__.py b/src/cachetools/__init__.py\nindex ac02074..9c605e6 100644\n--- a/src/cachetools/__init__.py\n+++ b/src/cachetools/__init__.py\n@@ -496,6 +496,9 @@ class TTLCache(_TimedCache):\n     def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before mutating the cache to avoid leaving\n+            # unusable entries if the computation raises.\n+            expiry = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n             link = self.__getlink(key)\n@@ -503,7 +506,7 @@ class TTLCache(_TimedCache):\n             self.__links[key] = link = TTLCache._Link(key)\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expiry\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n         prev.next = root.prev = link\n",
+  "attempt-2": "diff --git a/src/cachetools/__init__.py b/src/cachetools/__init__.py\nindex ac02074..ab83e0a 100644\n--- a/src/cachetools/__init__.py\n+++ b/src/cachetools/__init__.py\n@@ -496,6 +496,9 @@ class TTLCache(_TimedCache):\n     def __setitem__(self, key, value, cache_setitem=Cache.__setitem__):\n         with self.timer as time:\n             self.expire(time)\n+            # Compute expiration before inserting the item to avoid\n+            # leaving an unusable entry if the computation fails.\n+            expires = time + self.__ttl\n             cache_setitem(self, key, value)\n         try:\n             link = self.__getlink(key)\n@@ -503,7 +506,7 @@ class TTLCache(_TimedCache):\n             self.__links[key] = link = TTLCache._Link(key)\n         else:\n             link.unlink()\n-        link.expires = time + self.__ttl\n+        link.expires = expires\n         link.next = root = self.__root\n         link.prev = prev = root.prev\n         prev.next = root.prev = link\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "tkem/cachetools",
+   "number": 440,
+   "title": "Failed TTL expiration calculation leaves an unusable cache entry",
+   "body": "**Describe the bug**\n\nOn current master (9976f1a), `TTLCache.__setitem__` inserts the value and creates its expiration link before computing `timer() + ttl`. If that expression raises, the rejected entry remains in the cache with an unset expiration. A subsequent membership check raises `TypeError` instead of reporting that the entry was not inserted.\n\nThe documented datetime/timedelta timer combination can produce this without an invalid type, for example when the expiration falls beyond datetime's range.\n\n**Expected result**\n\nAn insertion whose expiration cannot be computed should raise the original arithmetic error without adding an unusable entry.\n\n**Actual result**\n\nThe insertion raises `OverflowError`, then checking membership raises `TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'`.\n\n**Reproduction steps**\n\n```python\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\ncache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\ntry:\n    cache['overflow'] = 1\nexcept OverflowError:\n    pass\nprint('overflow' in cache)  # raises TypeError\n```\n\nI have a small fix that computes the expiration before mutating the cache, with a regression test. The full tox suite passes locally.\n",
+   "url": "https://github.com/tkem/cachetools/issues/440",
+   "base": "f4f288579dc3c8f82f62d0eaca7774303d9d3768",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.48,
+   "kind": "files",
+   "files": [
+    {
+     "path": "src/cachetools/__init__.py",
+     "lines": 790
+    },
+    {
+     "path": "src/cachetools/_cachedmethod.py",
+     "lines": 441
+    },
+    {
+     "path": "src/cachetools/_cached.py",
+     "lines": 269
+    },
+    {
+     "path": "src/cachetools/func.py",
+     "lines": 102
+    },
+    {
+     "path": "src/cachetools/keys.py",
+     "lines": 66
+    }
+   ]
+  },
+  {
+   "t": 4.33,
+   "kind": "sealed"
+  },
+  {
+   "t": 13.99,
+   "kind": "baseline",
+   "passed": 346,
+   "failed": 0
+  },
+  {
+   "t": 14.11,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 15.13,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 345.18,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\ndef test_ttlcache_overflow_insertion():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After a failed insertion the entry should not be present.\n    assert 'overflow' not in cache\n    assert len(cache) == 0\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 346.17,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:10: in test_ttlcache_overflow_insertion\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+   "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\ndef test_ttlcache_overflow_insertion():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After a failed insertion the entry should not be present.\n    assert 'overflow' not in cache\n    assert len(cache) == 0\n"
+  },
+  {
+   "t": 511.29,
+   "kind": "review",
+   "changed": true,
+   "reason": "The test fails on the unfixed code.",
+   "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttlcache_overflow_insertion():\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # After a failed insertion the entry should not be present.\n    assert 'overflow' not in cache\n    assert len(cache) == 0\n"
+  },
+  {
+   "t": 511.35,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 511.47,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 512.47,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 631.43,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttl_cache_expiration_error():\n    # Use a timer that returns datetime.max; adding a ttl of 1 day will overflow\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    # Inserting should raise an OverflowError, and no entry should be added\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # Membership check should simply return False (no entry), not raise a TypeError\n    assert 'overflow' not in cache\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 632.41,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'\ntest_goldseam_repro.py:13: in test_ttl_cache_expiration_error\n    assert 'overflow' not in cache\n           ^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/cachetools/__init__.py:482: in __contains__\n    return self.timer() < link.expires\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: '<' not supported between instances of 'datetime.datetime' and 'NoneType'",
+   "code": "import pytest\nfrom datetime import datetime, timedelta\nfrom cachetools import TTLCache\n\n\ndef test_ttl_cache_expiration_error():\n    # Use a timer that returns datetime.max; adding a ttl of 1 day will overflow\n    cache = TTLCache(maxsize=1, ttl=timedelta(days=1), timer=lambda: datetime.max)\n    # Inserting should raise an OverflowError, and no entry should be added\n    with pytest.raises(OverflowError):\n        cache['overflow'] = 1\n    # Membership check should simply return False (no entry), not raise a TypeError\n    assert 'overflow' not in cache\n"
+  },
+  {
+   "t": 756.35,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 756.42,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 756.42,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 758.41,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 758.92,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 763.66,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 346
+  },
+  {
+   "t": 763.66,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 765.66,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 766.17,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 770.93,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 346
+  },
+  {
+   "t": 770.93,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 772.98,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 773.51,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 778.26,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 346
+  },
+  {
+   "t": 778.26,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 346 of the project's tests."
+  },
+  {
+   "t": 778.26,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 346 of the project's tests."
+  },
+  {
+   "t": 778.26,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 346 of the project's tests."
+  }
+ ],
+ "case": "cachetools-440",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}
