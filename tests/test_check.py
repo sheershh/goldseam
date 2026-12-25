@@ -210,3 +210,13 @@ def test_a_pull_request_without_an_issue_is_explained(monkeypatch, tmp_path):
     page = tmp_path / "summary.md"
     assert cli.main(["check", "--pr", "https://github.com/me/tiny/pull/3", "--summary", str(page)]) == 2
     assert "does not name an issue" in page.read_text()
+
+
+def test_a_partial_fix_says_which_part_is_missing(work):
+    both = TEST + "\ndef test_first_of_none():\n    from tiny import first\n    assert first([]) is None\n"
+    report, _, _ = judge(work, patch(work, GOOD), both, both)
+    assert report.verdict == "fails"
+    assert "part of what the issue asks" in report.reason
+    assert report.exams[0].cases == {"test_default": True, "test_first_of_none": False}
+    run = {"reports": {"fix": asdict(report)}, "issue": ISSUE.as_dict(), "seconds": 9, "model": "m"}
+    assert "| test\\_first\\_of\\_none | Fails |" in summary.page(run)

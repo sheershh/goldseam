@@ -19,6 +19,9 @@ def page(run: dict, name: str = "fix") -> str:
     if report["exams"]:
         rows = [f"| {i} | Fails | {'Passes' if e['ok'] else 'Fails'} |" for i, e in enumerate(report["exams"], 1)]
         parts.append("\n".join(["| Test of the bug | Before the fix | With the fix |", "|---|---|---|", *rows]))
+    rows = [f"| {_plain(n)} | {'Passes' if ok else 'Fails'} |" for e in report["exams"] for n, ok in e["cases"].items()]
+    if any(e["gained"] and not e["ok"] for e in report["exams"]):
+        parts.append("\n".join(["| Each part tested | With the fix |", "|---|---|", *rows]))
     if report["broke"]:
         parts.append(f"**Worked before, fails now**\n\n{_names(report['broke'])}")
         parts.append(_fold("What the failures say", report["detail"]))

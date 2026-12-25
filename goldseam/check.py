@@ -33,6 +33,8 @@ class Exam:
     ok: bool
     before: str = ""  # why it failed on the original code
     after: str = ""  # why it still fails with the fix
+    cases: dict[str, bool] = field(default_factory=dict)  # each test function in it, and whether it passes now
+    gained: list[str] = field(default_factory=list)  # those that failed on the original code and pass now
 
 
 @dataclass
@@ -87,16 +89,19 @@ def grade(work: Workspace, patch: str, attempts: list[Attempt], emit: Callable) 
     if not source.strip():
         return Report("error", "The fix does not change any source file." if tests else "The fix is not a git diff.")
     work.reset()
+    before = [work.sit(exam.test) for exam in exams]
     try:
         work.apply(source)
     except RuntimeError as exc:
         return Report("error", f"The fix could not be applied to the original code. {exc}"[:400])
     results = []
-    for exam in exams:
+    for exam, old in zip(exams, before, strict=True):
         run = work.sit(exam.test)
         ok = bool(run.passed) and not run.failed
         after = "" if ok else next(iter(run.failed.values()), run.out)[-1500:]
-        results.append(Exam(exam.n, exam.test, ok, exam.evidence, after))
+        cases = {_short(n): n in run.passed for n in sorted(run.passed | run.failed.keys())}
+        gained = sorted(_short(n) for n in old.failed.keys() & run.passed)
+        results.append(Exam(exam.n, exam.test, ok, exam.evidence, after, cases, gained))
         emit("exam", test=exam.n, ok=ok, detail=after)
     lost, suite = work.regressions(confirm=True)
     review = [name for name in lost if _changed(name, tests)]
@@ -124,9 +129,18 @@ def _decide(exams: list[Exam], broke: list[str], kept: int) -> tuple[str, str]:
     good = sum(e.ok for e in exams)
     if good == len(exams):
         return "holds", f"{good} separate tests of the bug pass with the fix, and so do {kept} of the project's tests."
+    if good == 0 and any(e.gained for e in exams):
+        return "fails", (
+            "The fix does part of what the issue asks. "
+            f"Each of the {len(exams)} separate tests still finds something it does not do."
+        )
     if good == 0:
         return "fails", f"{len(exams)} separate tests of the bug still fail with the fix applied."
     return "unclear", "The separate tests disagree about whether the bug is gone."
+
+
+def _short(name: str) -> str:
+    return name.rpartition("::")[2]
 
 
 def _changed(name: str, tests: list[str]) -> bool:
