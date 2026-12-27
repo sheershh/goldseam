@@ -11,15 +11,15 @@ export default function Story({ seed, children, poses, etch, exhibits }: { seed:
   const ref = useRef<HTMLDivElement>(null), act = useAct();
   useEffect(() => { setEtch(etch); setExhibits(exhibits); return () => setExhibits([]); }, [etch, exhibits]);
   useEffect(() => {
-    const find = (name: string) => ref.current!.querySelector<HTMLElement>(`[data-scene="${name}"]`)!;
-    const replay = find("replay"), shelf = find("shelf");
+    const root = ref.current!, find = (name: string) => root.querySelector<HTMLElement>(`[data-scene="${name}"]`);
+    const replay = find("replay");
     let now = "", pulse = 0, queued = 0;
     const pick = () => {
       queued = 0;
-      const h = window.innerHeight, r = replay.getBoundingClientRect(), s = shelf.getBoundingClientRect();
+      const h = window.innerHeight, r = replay!.getBoundingClientRect(), s = find("shelf")?.getBoundingClientRect(); // only there while the bowls are open
       const base = { ...REST, seed };
       let key = "hero", next: Partial<Pose> = { ...HERO[getAct()], x: 0.235, y: 0.03, size: 1.08, lean: 0.5 };
-      if (s.top < h * 0.5) {
+      if (s && s.top < h * 0.5) {
         const way = clamp(-s.top / Math.max(1, s.height - h)) * exhibits.length;
         // Each bowl is held in front for a while before the next one takes its place.
         const whole = Math.floor(way), part = clamp((way - whole - 0.25) / 0.5);

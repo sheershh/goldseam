@@ -5,7 +5,7 @@ import Story from "@/components/Story";
 import Strike from "@/components/Strike";
 import { loadIndex, loadRun } from "@/lib/data";
 import { momentsOf } from "@/lib/moments";
-import { poseAt, seedOf } from "@/lib/run";
+import { conclusion, poseAt, seedOf } from "@/lib/run";
 
 export default async function Home() {
   const index = await loadIndex();
@@ -28,9 +28,10 @@ export default async function Home() {
     <Story seed={seedOf(run.id)} poses={poses} etch={run.etch} exhibits={exhibits}>
       <section className="hero" data-scene="hero">
         <h1>Bug fixes that come with proof</h1>
-        <p className="lead">Goldseam reads a GitHub issue, writes a test that shows the bug, and repairs the code. Plain checks, not the model, decide whether the repair holds.</p>
+        <p className="lead">Give it a GitHub issue. It writes a test that shows the bug, repairs the code, and lets plain checks decide whether the repair holds.</p>
+        <IssueForm runs={index.runs.map(({ id, repo, number }) => ({ id, repo, number }))} live={Boolean(process.env.GOLDSEAM_API)}
+          examples={index.runs.filter((r) => conclusion(r).mended).slice(0, 3).map(({ id, repo, number }) => ({ id, repo, number }))} />
         <Strike />
-        <p className="try"><a href="#replay">Watch it repair a real bug</a></p>
       </section>
 
       <Replay moments={moments} total={run.seconds} name={`${run.repo.split("/")[1]} #${run.number}`} />
@@ -38,10 +39,6 @@ export default async function Home() {
       <Shelf runs={index.runs} title={`${index.solved} of ${index.total} real bugs mended`} />
 
       <section className="limits" id="limits">
-        <div className="own">
-          <h2>Try it on your own bug</h2>
-          <IssueForm runs={index.runs.map(({ id, repo, number }) => ({ id, repo, number }))} live={Boolean(process.env.GOLDSEAM_API)} />
-        </div>
         <h2>How it was marked</h2>
         <p className="marked">
           Every bug here is a real issue from a public Python project, picked before the agent had seen any of them. The model is {index.model}, which is open and ran
@@ -50,7 +47,7 @@ export default async function Home() {
         </p>
         <p className="marked">
           Three runs were made twice: tomlkit #727, soupsieve #314 and werkzeug #3356. The benchmark&apos;s own two-hour limit had cut the first ones off before they
-          finished, so nothing was known about how they would end. Only that limit was changed. One of the three was mended, and it is the run shown above.
+          finished, so nothing was known about how they would end. Only that limit was changed. One of the three was mended, and it is the one replayed above.
         </p>
         <h2>What it cannot do</h2>
         <div className="limits-body">
