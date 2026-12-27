@@ -45,7 +45,7 @@ export default function Gallery({ shared }: { shared: Shared }) {
   const mats = useMemo(() => {
     const plain = glazeUniforms(shared), hurt = glazeUniforms(shared);
     hurt.uBug.value = 1; hurt.uGlow.value = 0.9;
-    return { glaze: glazeMaterial(plain), hurt: glazeMaterial(hurt), clay: new THREE.MeshStandardMaterial({ color: 0x8d7f70, roughness: 0.95, side: THREE.DoubleSide }) };
+    return { glaze: glazeMaterial(plain), hurt: glazeMaterial(hurt), clay: new THREE.MeshStandardMaterial({ color: 0xd8ccb4, roughness: 0.95, side: THREE.DoubleSide }) };
   }, [shared]);
   const golds = useMemo(() => pieces.map((p) => goldMaterial({ uFlow: { value: p.flow }, uDusk: shared.dusk, uCool: { value: 1 } })), [pieces, shared]);
   useEffect(() => () => golds.forEach((g) => g.dispose()), [golds]);
