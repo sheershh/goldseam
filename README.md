@@ -72,7 +72,9 @@ To rerun the benchmark for free, fork the repository and start the `bench` workf
 
 To follow a run live in the browser, run `uv run goldseam --sandbox docker serve`, then `GOLDSEAM_API=http://127.0.0.1:8000 npm run dev` in `web/`.
 
-## Check somebody else's fix
+## Check somebody else's fix (experimental)
+
+This part is an experiment. Read the accuracy figures below before trusting a result.
 
 `goldseam check` judges a fix that a person or another AI tool wrote. The model writes two separate tests from the issue alone and never sees the fix. Both must fail on the original code. If they disagree about the fix, a third one is written. Then the fix is applied, and the two tests and the project's own suite are run.
 

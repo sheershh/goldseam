@@ -91,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     fix.add_argument("url")
     fix.add_argument("--base", help="Commit to start from, default is the latest")
     fix.add_argument("--out", type=Path)
-    check = sub.add_parser("check", help="Check a fix that somebody else wrote")
+    check = sub.add_parser("check", help="Check a fix that somebody else wrote (experimental)")
     check.add_argument("url", nargs="?", help="Issue link; with --pr it is read from the pull request")
     given = check.add_mutually_exclusive_group(required=True)
     given.add_argument("--pr", help="Pull request link")

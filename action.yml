@@ -1,5 +1,5 @@
 name: Goldseam check
-description: Checks whether a pull request really fixes the issue it links, with tests written without seeing the fix.
+description: Experimental. Checks whether a pull request really fixes the issue it links, with tests written without seeing the fix.
 inputs:
   api-key:
     description: Key for the model provider. Without one, as on pull requests from forks, the check is skipped.
