@@ -7,6 +7,9 @@ on:
       cases:
         description: Case ids separated by spaces
         default: python-dotenv-699 more-itertools-1358 cachetools-440 more-itertools-1308 inflect-242
+      out:
+        description: Folder for the results; a new one for every version of the agent
+        default: groq-v2
 permissions:
   contents: read
 concurrency: bench-groq
@@ -23,14 +26,15 @@ jobs:
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           CASES: ${{ inputs.cases }}
+          OUT: runs/${{ inputs.out }}
         run: |
           for case in $CASES; do
-            uv run goldseam --provider groq --sandbox docker bench "$case" --out runs/groq-two-models || { code=$?; break; }
+            uv run goldseam --provider groq --sandbox docker bench "$case" --out "$OUT" || { code=$?; break; }
           done
           exit "${code:-0}"
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: runs-groq-${{ github.run_id }}
-          path: runs/groq-two-models
+          path: runs/${{ inputs.out }}
           retention-days: 30

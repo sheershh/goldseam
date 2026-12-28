@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -158,7 +159,7 @@ class LLM:
                     self.thinking += time.monotonic() - began
                     return res.json()
                 last = f"HTTP {res.status_code}: {res.text[:300]}"
-                if "tool_use_failed" in res.text and attempt < 2:
+                if re.search("tool_use_failed|output_parse_failed", res.text) and attempt < 2:
                     continue  # Groq refuses a reply whose tool call is malformed; the next one is usually fine
                 if res.status_code not in (408, 429) and res.status_code < 500:
                     break

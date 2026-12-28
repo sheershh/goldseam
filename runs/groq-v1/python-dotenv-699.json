@@ -1,0 +1,421 @@
+{
+ "issue": {
+  "repo": "theskumar/python-dotenv",
+  "number": 699,
+  "title": "dotenv get exits with code 1 for empty string values",
+  "body": "## Description\r\n\r\n`dotenv get KEY` treats an empty string value as missing because the CLI uses a truthiness check (`if stored_value:`) instead of testing for key presence / `None`.\r\n\r\nEmpty values are valid in `.env` files (`KEY=` or `KEY=\"\"`). The library API already returns them correctly via `get_key` / `dotenv_values`; only the CLI `get` command is wrong.\r\n\r\n## Steps to reproduce\r\n\r\n```python\r\nimport subprocess, sys, tempfile\r\nfrom pathlib import Path\r\nfrom dotenv import set_key\r\n\r\nwith tempfile.TemporaryDirectory() as directory:\r\n    path = Path(directory) / \".env\"\r\n    set_key(path, \"EMPTY\", \"\")\r\n    result = subprocess.run(\r\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\r\n        capture_output=True,\r\n        text=True,\r\n    )\r\n    print(result.returncode, repr(result.stdout))\r\n```\r\n\r\n## Expected behavior\r\n\r\n```text\r\n0 ''\r\n```\r\n\r\n(exit code 0, empty value printed)\r\n\r\n## Actual behavior\r\n\r\n```text\r\n1 ''\r\n```\r\n\r\n(exit code 1 — same as a missing key)\r\n\r\n`dotenv get ZERO` with `ZERO=0` works (exit 0), so only falsy-but-present empty strings are affected.\r\n\r\n## Environment\r\n\r\n- python-dotenv: 1.2.3 (current `main`)\r\n- Python: 3.14\r\n- OS: Windows\r\n\r\n## Suggested fix\r\n\r\nIn `src/dotenv/cli.py` `get`, distinguish missing/`None` from an empty string, e.g. exit only when the key is absent or the stored value is `None`.\r\n",
+  "url": "https://github.com/theskumar/python-dotenv/issues/699",
+  "base": "58f2d7c112235b347040bb5cb579d4ebc0a0ad91",
+  "state": "closed"
+ },
+ "model": "openai/gpt-oss-120b",
+ "provider": "groq",
+ "usage": {
+  "openai/gpt-oss-120b": {
+   "tokens_in": 13467,
+   "tokens_out": 1214,
+   "tokens_cached": 2048,
+   "calls": 5,
+   "waited": 47.6,
+   "thinking": 3.0
+  },
+  "openai/gpt-oss-20b": {
+   "tokens_in": 16045,
+   "tokens_out": 1260,
+   "tokens_cached": 5632,
+   "calls": 6,
+   "waited": 100.3,
+   "thinking": 2.8
+  }
+ },
+ "finished": "2026-12-28T13:49:23+00:00",
+ "outcome": {
+  "verdict": "verified",
+  "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+  "patch": "diff --git a/src/dotenv/cli.py b/src/dotenv/cli.py\nindex 72c8181..43d433e 100644\n--- a/src/dotenv/cli.py\n+++ b/src/dotenv/cli.py\n@@ -142,7 +142,7 @@ def get(ctx: click.Context, key: Any) -> None:\n         values = dotenv_values(stream=stream)\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n         sys.exit(1)\n",
+  "test": "import os\nimport sys\nimport tempfile\nfrom pathlib import Path\nimport pytest\nfrom click.testing import CliRunner\nfrom dotenv import set_key\nfrom dotenv.cli import cli\n\ndef test_cli_get_empty_string_returns_success(tmp_path):\n    # Create a temporary .env file and set an empty value\n    env_path = tmp_path / \".env\"\n    # Ensure the file exists\n    env_path.touch()\n    set_key(env_path, \"EMPTY\", \"\")\n\n    runner = CliRunner()\n    result = runner.invoke(cli, [\"-f\", str(env_path), \"get\", \"EMPTY\"])\n    # The command should exit with code 0 and output an empty line (just a newline)\n    assert result.exit_code == 0\n    assert result.output == \"\\n\"\n",
+  "summary": "The bug arose because the CLI checked `if stored_value:` which treats an empty string as falsy, so a defined variable with an empty value was considered missing and caused the command to exit with code 1. The patch replaces that truthiness test with `if stored_value is not None:`, ensuring that any value—including an empty string—is recognized as present and printed, while only truly absent keys still trigger a non‑zero exit.",
+  "winner": 1,
+  "attempts": [
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/src/dotenv/cli.py b/src/dotenv/cli.py\nindex 72c8181..43d433e 100644\n--- a/src/dotenv/cli.py\n+++ b/src/dotenv/cli.py\n@@ -142,7 +142,7 @@ def get(ctx: click.Context, key: Any) -> None:\n         values = dotenv_values(stream=stream)\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n         sys.exit(1)\n",
+    "test": "import os\nimport sys\nimport tempfile\nfrom pathlib import Path\nimport pytest\nfrom click.testing import CliRunner\nfrom dotenv import set_key\nfrom dotenv.cli import cli\n\ndef test_cli_get_empty_string_returns_success(tmp_path):\n    # Create a temporary .env file and set an empty value\n    env_path = tmp_path / \".env\"\n    # Ensure the file exists\n    env_path.touch()\n    set_key(env_path, \"EMPTY\", \"\")\n\n    runner = CliRunner()\n    result = runner.invoke(cli, [\"-f\", str(env_path), \"get\", \"EMPTY\"])\n    # The command should exit with code 0 and output an empty line (just a newline)\n    assert result.exit_code == 0\n    assert result.output == \"\\n\"\n",
+    "evidence": "assert 1 == 0\n +  where 1 = <Result SystemExit(1)>.exit_code\ntest_goldseam_repro.py:20: in test_cli_get_empty_string_returns_success\n    assert result.exit_code == 0\nE   assert 1 == 0\nE    +  where 1 = <Result SystemExit(1)>.exit_code",
+    "steps": 4,
+    "seconds": 54.6,
+    "n": 1,
+    "model": "openai/gpt-oss-120b",
+    "judge": {
+     "solved": true,
+     "passed": 1,
+     "needed": 1,
+     "broke": 0
+    }
+   },
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/src/dotenv/cli.py b/src/dotenv/cli.py\nindex 72c8181..43d433e 100644\n--- a/src/dotenv/cli.py\n+++ b/src/dotenv/cli.py\n@@ -142,7 +142,7 @@ def get(ctx: click.Context, key: Any) -> None:\n         values = dotenv_values(stream=stream)\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n         sys.exit(1)\n",
+    "test": "import subprocess, sys, tempfile, pathlib\n\n\ndef test_dotenv_get_empty_value(tmp_path: pathlib.Path):\n    path = tmp_path / \".env\"\n    # empty value\n    path.write_text(\"EMPTY=\\n\")\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n    assert result.returncode == 0\n    # click.echo prints a trailing newline, so stdout should be a newline\n    assert result.stdout.strip() == \"\"\n",
+    "evidence": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-6/test_dotenv_get_empty_value0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:13: in test_dotenv_get_empty_value\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-6/test_dotenv_get_empty_value0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+    "steps": 6,
+    "seconds": 109.4,
+    "n": 2,
+    "model": "openai/gpt-oss-20b",
+    "judge": {
+     "solved": true,
+     "passed": 1,
+     "needed": 1,
+     "broke": 0
+    }
+   }
+  ],
+  "steps": 10,
+  "seconds": 176.6,
+  "tokens_in": 29512,
+  "tokens_out": 2474,
+  "baseline_passed": 242
+ },
+ "judge": {
+  "solved": true,
+  "passed": 1,
+  "needed": 1,
+  "broke": 0
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "theskumar/python-dotenv",
+   "number": 699,
+   "title": "dotenv get exits with code 1 for empty string values",
+   "body": "## Description\r\n\r\n`dotenv get KEY` treats an empty string value as missing because the CLI uses a truthiness check (`if stored_value:`) instead of testing for key presence / `None`.\r\n\r\nEmpty values are valid in `.env` files (`KEY=` or `KEY=\"\"`). The library API already returns them correctly via `get_key` / `dotenv_values`; only the CLI `get` command is wrong.\r\n\r\n## Steps to reproduce\r\n\r\n```python\r\nimport subprocess, sys, tempfile\r\nfrom pathlib import Path\r\nfrom dotenv import set_key\r\n\r\nwith tempfile.TemporaryDirectory() as directory:\r\n    path = Path(directory) / \".env\"\r\n    set_key(path, \"EMPTY\", \"\")\r\n    result = subprocess.run(\r\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\r\n        capture_output=True,\r\n        text=True,\r\n    )\r\n    print(result.returncode, repr(result.stdout))\r\n```\r\n\r\n## Expected behavior\r\n\r\n```text\r\n0 ''\r\n```\r\n\r\n(exit code 0, empty value printed)\r\n\r\n## Actual behavior\r\n\r\n```text\r\n1 ''\r\n```\r\n\r\n(exit code 1 — same as a missing key)\r\n\r\n`dotenv get ZERO` with `ZERO=0` works (exit 0), so only falsy-but-present empty strings are affected.\r\n\r\n## Environment\r\n\r\n- python-dotenv: 1.2.3 (current `main`)\r\n- Python: 3.14\r\n- OS: Windows\r\n\r\n## Suggested fix\r\n\r\nIn `src/dotenv/cli.py` `get`, distinguish missing/`None` from an empty string, e.g. exit only when the key is absent or the stored value is `None`.\r\n",
+   "url": "https://github.com/theskumar/python-dotenv/issues/699",
+   "base": "58f2d7c112235b347040bb5cb579d4ebc0a0ad91",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.43,
+   "kind": "files",
+   "files": [
+    {
+     "path": "src/dotenv/main.py",
+     "lines": 487
+    },
+    {
+     "path": "src/dotenv/cli.py",
+     "lines": 247
+    },
+    {
+     "path": "src/dotenv/parser.py",
+     "lines": 191
+    },
+    {
+     "path": "src/dotenv/variables.py",
+     "lines": 86
+    },
+    {
+     "path": "src/dotenv/__init__.py",
+     "lines": 51
+    },
+    {
+     "path": "src/dotenv/ipython.py",
+     "lines": 50
+    },
+    {
+     "path": "src/dotenv/__main__.py",
+     "lines": 6
+    },
+    {
+     "path": "src/dotenv/version.py",
+     "lines": 1
+    }
+   ]
+  },
+  {
+   "t": 6.46,
+   "kind": "sealed"
+  },
+  {
+   "t": 10.34,
+   "kind": "baseline",
+   "passed": 242,
+   "failed": 15
+  },
+  {
+   "t": 10.45,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 11.63,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 11.96,
+   "kind": "tool",
+   "step": 1,
+   "tool": "read_file",
+   "args": {
+    "end": 200,
+    "path": "src/dotenv/cli.py",
+    "start": 1
+   },
+   "thought": ""
+  },
+  {
+   "t": 12.01,
+   "kind": "result",
+   "step": 1,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/dotenv/cli.py, lines 1 to 140 of 247\n    1  import json\n    2  import os\n    3  import shlex\n    4  import sys\n    5  from contextlib import contextmanager\n    6  from typing import IO, Any, Dict, Iterator, List, Optional\n    7  \n    8  if sys.platform == \"win32\":\n    9      from subprocess import Popen\n   10  \n   11  try:\n   12      import click\n   13  except ImportError:\n   14      sys.stderr.write(\n   15          \"It seems python-dotenv is not installed with cli option. \\n\"\n   16          'Run pip install \"python-dotenv[cli]\" to fix this.'\n   17      )\n   18      sys.exit(1)\n   19  \n   20  from .main import DotEnv, dotenv_values, set_key, unset_key\n   21  from .version import __version__\n   22  \n   23  \n   24  def enumerate_env() -> Optional[str]:\n   25      \"\"\"\n   26      Return a path for the ${pwd}/.env file.\n   27  \n   28      If pwd does not exist, return None.\n   29      \"\"\"\n   30      try:\n   31          cwd = os.getcwd()\n   32      except FileNotFoundError:\n   33          return None\n   34      path = os.path.join(cwd, \".env\")\n   35      return path\n   36  \n   37  \n   38  @click.group()\n   39  @click.option(\n   40      \"-f\",\n   41      \"--file\",\n   42      default=enumerate_env(),\n   43      type=click.Path(file_okay=True),\n   44      help=\"Location of the .env file, defaults to .env file in current working directory.\",\n   45  )\n   46  @click.option(\n   47      \"-q\",\n   48      \"--quote\",\n   49      default=\"always\",\n   50      type=click.Choice([\"always\", \"never\", \"auto\"]),\n   51      help=\"Whether to quote or not the variable values. Default mode is always."
+  },
+  {
+   "t": 13.13,
+   "kind": "tool",
+   "step": 2,
+   "tool": "write_test",
+   "args": {
+    "code": "import os\nimport sys\nimport tempfile\nfrom pathlib import Path\nimport pytest\nfrom click.testing import CliRunner\nfrom dotenv import set_key\nfrom dotenv.cli import cli\n\ndef test_cli_get_empty_string_returns_success(tmp_path):\n    # Create a temporary .env file and set an empty value\n    env_path = tmp_path / \".env\"\n    # Ensure the file exists\n    env_path.touch()\n    set_key(env_path, \"EMPTY\", \"\")\n\n    runner = CliRunner()\n    result = runner.invoke(cli, [\"-f\", str(env_path), \"get\", \"EMPTY\"])\n    # The command should exit with code 0 and output an empty line (just a newline)\n    assert result.exit_code == 0\n    assert result.output == \"\\n\"\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 14.03,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert 1 == 0\n +  where 1 = <Result SystemExit(1)>.exit_code\ntest_goldseam_repro.py:20: in test_cli_get_empty_string_returns_success\n    assert result.exit_code == 0\nE   assert 1 == 0\nE    +  where 1 = <Result SystemExit(1)>.exit_code",
+   "code": "import os\nimport sys\nimport tempfile\nfrom pathlib import Path\nimport pytest\nfrom click.testing import CliRunner\nfrom dotenv import set_key\nfrom dotenv.cli import cli\n\ndef test_cli_get_empty_string_returns_success(tmp_path):\n    # Create a temporary .env file and set an empty value\n    env_path = tmp_path / \".env\"\n    # Ensure the file exists\n    env_path.touch()\n    set_key(env_path, \"EMPTY\", \"\")\n\n    runner = CliRunner()\n    result = runner.invoke(cli, [\"-f\", str(env_path), \"get\", \"EMPTY\"])\n    # The command should exit with code 0 and output an empty line (just a newline)\n    assert result.exit_code == 0\n    assert result.output == \"\\n\"\n"
+  },
+  {
+   "t": 14.03,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 43.66,
+   "kind": "tool",
+   "step": 3,
+   "tool": "edit_file",
+   "args": {
+    "new": "      stored_value = values.get(key)\n      if stored_value is not None:\n          click.echo(stored_value)\n      else:\n          sys.exit(1)",
+    "old": "      stored_value = values.get(key)\n      if stored_value:\n          click.echo(stored_value)\n      else:\n          sys.exit(1)",
+    "path": "src/dotenv/cli.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 43.87,
+   "kind": "edit",
+   "path": "src/dotenv/cli.py",
+   "diff": "--- src/dotenv/cli.py\n+++ src/dotenv/cli.py\n@@ -143,5 +143,5 @@\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n"
+  },
+  {
+   "t": 43.87,
+   "kind": "result",
+   "step": 3,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- src/dotenv/cli.py\n+++ src/dotenv/cli.py\n@@ -143,5 +143,5 @@\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 62.92,
+   "kind": "tool",
+   "step": 4,
+   "tool": "check_fix",
+   "args": {},
+   "thought": ""
+  },
+  {
+   "t": 64.99,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": true,
+   "reason": "The reproduction passes and all 242 earlier passing tests still pass.",
+   "detail": ""
+  },
+  {
+   "t": 65.05,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "verified",
+   "reason": "The bug was reproduced, and the fix passes every check."
+  },
+  {
+   "t": 65.23,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 66.11,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 66.6,
+   "kind": "tool",
+   "step": 1,
+   "tool": "read_file",
+   "args": {
+    "line_end": 200,
+    "line_start": 1,
+    "path": "src/dotenv/__main__.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 66.65,
+   "kind": "result",
+   "step": 1,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/dotenv/__main__.py, lines 1 to 6 of 6\n    1  \"\"\"Entry point for cli, enables execution with `python -m dotenv`\"\"\"\n    2  \n    3  from .cli import cli\n    4  \n    5  if __name__ == \"__main__\":\n    6      cli()"
+  },
+  {
+   "t": 67.35,
+   "kind": "tool",
+   "step": 2,
+   "tool": "write_test",
+   "args": {
+    "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef test_dotenv_get_empty_value(tmp_path: pathlib.Path):\n    path = tmp_path / \".env\"\n    # empty value\n    path.write_text(\"EMPTY=\\n\")\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 68.31,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-6/test_dotenv_get_empty_value0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:13: in test_dotenv_get_empty_value\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-6/test_dotenv_get_empty_value0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+   "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef test_dotenv_get_empty_value(tmp_path: pathlib.Path):\n    path = tmp_path / \".env\"\n    # empty value\n    path.write_text(\"EMPTY=\\n\")\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n    assert result.returncode == 0\n    assert result.stdout == \"\"\n"
+  },
+  {
+   "t": 68.31,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 78.15,
+   "kind": "tool",
+   "step": 3,
+   "tool": "edit_file",
+   "args": {
+    "new": "    stored_value = values.get(key)\n    if stored_value is not None:\n        click.echo(stored_value)\n    else:\n        sys.exit(1)",
+    "old": "    stored_value = values.get(key)\n    if stored_value:\n        click.echo(stored_value)\n    else:\n        sys.exit(1)",
+    "path": "src/dotenv/cli.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 78.37,
+   "kind": "edit",
+   "path": "src/dotenv/cli.py",
+   "diff": "--- src/dotenv/cli.py\n+++ src/dotenv/cli.py\n@@ -143,5 +143,5 @@\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n"
+  },
+  {
+   "t": 78.37,
+   "kind": "result",
+   "step": 3,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- src/dotenv/cli.py\n+++ src/dotenv/cli.py\n@@ -143,5 +143,5 @@\n \n     stored_value = values.get(key)\n-    if stored_value:\n+    if stored_value is not None:\n         click.echo(stored_value)\n     else:\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 124.33,
+   "kind": "tool",
+   "step": 4,
+   "tool": "check_fix",
+   "args": {
+    "commentary": "Running check_fix..."
+   },
+   "thought": ""
+  },
+  {
+   "t": 124.78,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": false,
+   "reason": "The reproduction test still fails.",
+   "detail": "AssertionError: assert '\\n' == ''\n  \n  Strings contain only whitespace, escaping them using repr()\n  - ''\n  + '\\n'\ntest_goldseam_repro.py:14: in test_dotenv_get_empty_value\n    assert result.stdout == \"\"\nE   AssertionError: assert '\\n' == ''\nE     \nE     Strings contain only whitespace, escaping them using repr()\nE     - ''\nE     + '\\n'"
+  },
+  {
+   "t": 149.98,
+   "kind": "tool",
+   "step": 5,
+   "tool": "write_test",
+   "args": {
+    "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef test_dotenv_get_empty_value(tmp_path: pathlib.Path):\n    path = tmp_path / \".env\"\n    # empty value\n    path.write_text(\"EMPTY=\\n\")\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n    assert result.returncode == 0\n    # click.echo prints a trailing newline, so stdout should be a newline\n    assert result.stdout.strip() == \"\"\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 151.02,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "AssertionError: assert 1 == 0\n +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-9/test_dotenv_get_empty_value0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode\ntest_goldseam_repro.py:13: in test_dotenv_get_empty_value\n    assert result.returncode == 0\nE   AssertionError: assert 1 == 0\nE    +  where 1 = CompletedProcess(args=['/tmp/work/venv/bin/python', '-m', 'dotenv', '-f', '/tmp/pytest-of-root/pytest-9/test_dotenv_get_empty_value0/.env', 'get', 'EMPTY'], returncode=1, stdout='', stderr='').returncode",
+   "code": "import subprocess, sys, tempfile, pathlib\n\n\ndef test_dotenv_get_empty_value(tmp_path: pathlib.Path):\n    path = tmp_path / \".env\"\n    # empty value\n    path.write_text(\"EMPTY=\\n\")\n    result = subprocess.run(\n        [sys.executable, \"-m\", \"dotenv\", \"-f\", str(path), \"get\", \"EMPTY\"],\n        capture_output=True,\n        text=True,\n    )\n    assert result.returncode == 0\n    # click.echo prints a trailing newline, so stdout should be a newline\n    assert result.stdout.strip() == \"\"\n"
+  },
+  {
+   "t": 172.34,
+   "kind": "tool",
+   "step": 6,
+   "tool": "check_fix",
+   "args": {
+    "commentary": "Running check_fix..."
+   },
+   "thought": ""
+  },
+  {
+   "t": 174.55,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": true,
+   "reason": "The reproduction passes and all 242 earlier passing tests still pass.",
+   "detail": ""
+  },
+  {
+   "t": 174.6,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "verified",
+   "reason": "The bug was reproduced, and the fix passes every check."
+  },
+  {
+   "t": 175.34,
+   "kind": "cross",
+   "patch": 2,
+   "test": 1,
+   "ok": true
+  },
+  {
+   "t": 176.12,
+   "kind": "cross",
+   "patch": 1,
+   "test": 2,
+   "ok": true
+  },
+  {
+   "t": 176.57,
+   "kind": "verdict",
+   "verdict": "verified",
+   "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+   "summary": "The bug arose because the CLI checked `if stored_value:` which treats an empty string as falsy, so a defined variable with an empty value was considered missing and caused the command to exit with code 1. The patch replaces that truthiness test with `if stored_value is not None:`, ensuring that any value—including an empty string—is recognized as present and printed, while only truly absent keys still trigger a non‑zero exit.",
+   "winner": 1
+  }
+ ],
+ "case": "python-dotenv-699"
+}

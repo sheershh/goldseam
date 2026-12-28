@@ -95,6 +95,10 @@ STAGE_TOOLS = {
 
 Emit = Callable[..., None]
 
+# Names some models use for our arguments, whatever the tool description says.
+ALIASES = {"line_start": "start", "start_line": "start", "line_end": "end", "end_line": "end"}
+KNOWN = {t["function"]["name"]: set(t["function"]["parameters"]["properties"]) for s in STAGE_TOOLS.values() for t in s}
+
 
 @dataclass
 class Limits:
@@ -226,7 +230,7 @@ class Agent:
     # Tools
 
     def _run_tool(self, call: ToolCall, thought: str) -> tuple[str, bool]:
-        a = call.args
+        a = call.args = {ALIASES.get(k, k): v for k, v in call.args.items()}
         self.emit("tool", step=self.steps, tool=call.name, args=_brief(a), thought=thought[:400])
         if call.error:
             return self._answer(call, call.error, ok=False), False
@@ -234,6 +238,11 @@ class Agent:
         if call.name not in allowed:
             return self._answer(
                 call, f"{call.name} is not available now. Use one of: {', '.join(sorted(allowed))}.", ok=False
+            ), False
+        if call.name == "read_file" and (odd := a.keys() - KNOWN["read_file"]):
+            # Ignoring these would return the wrong lines, and the model would ask again and again.
+            return self._answer(
+                call, f"read_file has no argument {', '.join(sorted(odd))}. Use path, start and end.", ok=False
             ), False
         key = (self.stage, call.name, tuple(sorted((k, str(v)) for k, v in a.items())))
         if call.name not in ("check_fix",) and self.recent[-6:].count(key) >= 2:
