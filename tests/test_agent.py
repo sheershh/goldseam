@@ -128,10 +128,22 @@ def test_llm_survives_malformed_tool_arguments():
     assert json.dumps(reply.message)
 
 
-def test_a_malformed_tool_call_refused_by_the_provider_is_asked_for_again():
+def test_other_names_for_the_line_numbers_are_understood(work):
+    _, events, _ = run(
+        work,
+        ("read_file", {"path": "tiny.py", "line_start": 4, "line_end": 5}),
+        ("read_file", {"path": "tiny.py", "offset": 4}),
+    )
+    first, second = [e for e in events if e["kind"] == "result"][:2]
+    assert "lines 4 to 5" in first["text"]
+    assert not second["ok"] and "offset" in second["text"]
+
+
+@pytest.mark.parametrize("code", ["tool_use_failed", "output_parse_failed"])
+def test_a_malformed_tool_call_refused_by_the_provider_is_asked_for_again(code):
     answers = iter(
         [
-            httpx.Response(400, text='{"error": {"code": "tool_use_failed"}}'),
+            httpx.Response(400, json={"error": {"code": code}}),
             httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]}),
         ]
     )
