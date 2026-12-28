@@ -6,10 +6,12 @@ Nothing in this file asks a model for an opinion. The gates are ordinary code, s
 
 from __future__ import annotations
 
+import ast
 import difflib
 import posixpath
 import re
 import shlex
+import warnings
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
@@ -21,6 +23,7 @@ TEST_PATH = re.compile(r"(^|/)(tests?|testing)(/|$)|(^|/)(test_[^/]*|[^/]*_test|
 # A reproduction that dies this way is a broken test, not evidence of the bug.
 BROKEN_TEST = re.compile(
     r"\b(SyntaxError|IndentationError|ImportError|ModuleNotFoundError|NameError|fixture '[^']+' not found)\b"
+    r"|Unexpected keyword arguments passed to pytest\."
 )
 
 LOCATION = re.compile(r"^(\S+\.py):\d+: ", re.MULTILINE)
@@ -146,9 +149,13 @@ class Workspace:
 
     def passes(self, test: str) -> bool:
         """Whether the code as it stands passes a given reproduction test."""
-        write_file(self.box, REPRO, test)
-        run = self.run_repro()
+        run = self.sit(test)
         return bool(run.passed) and not run.failed
+
+    def sit(self, test: str) -> TestRun:
+        """Runs a reproduction test against the code as it stands."""
+        write_file(self.box, REPRO, test)
+        return self.run_repro()
 
     # Tests
 
@@ -191,16 +198,21 @@ class Workspace:
 
     # Gates
 
-    def gate_reproduction(self, code: str) -> Gate:
-        """Pass only if the test fails, twice, on untouched code, for a reason that is not the test's own fault."""
-        gate = self._try_reproduction(code)
+    def gate_reproduction(self, code: str, strict: bool = False) -> Gate:
+        """Pass only if the test fails, twice, on untouched code, for a reason that is not the test's own fault.
+
+        `strict` is for tests that will judge other people's fixes: every test function must fail, because one that
+        passes on the broken code either proves nothing or asserts the bug.
+        """
+        gate = _flaws(code) if strict else None
+        gate = gate or self._try_reproduction(code, strict)
         if gate.ok:
             self.repro_code = code
         elif self.repro_code:
             write_file(self.box, REPRO, self.repro_code)
         return gate
 
-    def _try_reproduction(self, code: str) -> Gate:
+    def _try_reproduction(self, code: str, strict: bool = False) -> Gate:
         write_file(self.box, REPRO, code)
         with self._pristine():
             first, second = self.run_repro(), self.run_repro()
@@ -215,6 +227,13 @@ class Workspace:
             return Gate(False, "The test itself is broken, so its failure proves nothing.", broken[0][-1500:])
         if first.failed.keys() != second.failed.keys():
             return Gate(False, "The test gives different results on each run.", first.out[-800:])
+        idle = sorted({_function(n) for n in first.passed} - {_function(n) for n in first.failed})
+        if strict and idle:
+            return Gate(
+                False,
+                f"These pass on the unfixed code, so they do not show the bug: {', '.join(idle[:6])}. Remove them, and "
+                "check that nothing in the file expects the buggy behaviour.",
+            )
         return Gate(True, "The test fails on the unfixed code.", next(iter(first.failed.values()))[-1500:])
 
     def gate_repair(self) -> Gate:
@@ -225,8 +244,7 @@ class Workspace:
         if repro.failed or not repro.passed:
             detail = next(iter(repro.failed.values()), repro.out)
             return Gate(False, "The reproduction test still fails.", detail[-1800:])
-        suite = self.run_suite()
-        regressed = sorted(self.baseline.passed - suite.passed)
+        regressed, suite = self.regressions()
         if regressed:
             detail = "\n".join(suite.failed.get(n, f"{n} did not run")[-700:] for n in regressed[:3])
             return Gate(
@@ -235,6 +253,14 @@ class Workspace:
         return Gate(
             True, f"The reproduction passes and all {len(self.baseline.passed)} earlier passing tests still pass."
         )
+
+    def regressions(self, confirm: bool = False) -> tuple[list[str], TestRun]:
+        """Tests that passed before and do not pass now. `confirm` runs them again, so one unlucky run is not a break."""
+        suite = self.run_suite()
+        lost = self.baseline.passed - suite.passed
+        if lost and confirm and suite.code != 124:
+            lost -= self.run_suite().passed
+        return sorted(lost), suite
 
     def _pristine(self):
         return _Stash(self.box)
@@ -251,6 +277,22 @@ class Workspace:
             f"cd {REPO} && git grep -nIF -e {shlex.quote(query)} -- {shlex.quote(rel)} | cut -c1-200 | head -40"
         )
         return res.out or "No matches. The search is for exact text, so try a shorter phrase."
+
+    def mentioned(self, text: str, budget: int) -> str:
+        """The source around names the issue mentions, so the model need not spend steps finding them."""
+        found, used = [], 0
+        for name in names_in(text)[:12]:
+            pattern = shlex.quote(rf"^[[:space:]]*(async +)?(def|class) +{name}([^A-Za-z0-9_]|$)")
+            hits = self.box.sh(f"cd {REPO} && git grep -nIE -e {pattern} -- '*.py' | head -20").out.splitlines()
+            places = [h.split(":", 2)[:2] for h in hits if h.count(":") >= 2]
+            places = [(p, int(n)) for p, n in places if n.isdigit() and not is_test_path(p)]
+            for path, line in places[:2]:
+                block = self.read(path, max(1, line - 2), line + 45)
+                if used + len(block) > budget:
+                    continue
+                found.append(block)
+                used += len(block)
+        return "\n\n".join(found)
 
     def read(self, path: str, start: int = 1, end: int | None = None, span: int = 140) -> str:
         rel = safe_path(path)
@@ -330,12 +372,44 @@ class _Stash:
             raise RuntimeError("Could not restore the current edits.")
 
 
+def _function(name: str) -> str:
+    return name.rpartition("::")[2].partition("[")[0]
+
+
+def _flaws(code: str) -> Gate | None:
+    """Mistakes Python itself warns about, such as an unknown escape in a string, and `a == b is False`."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            tree = ast.parse(code)
+            compile(tree, "test", "exec", dont_inherit=True)
+    except (SyntaxError, SyntaxWarning, DeprecationWarning, ValueError) as exc:
+        return Gate(False, "The test itself is broken, so its failure proves nothing.", str(exc))
+    for node in ast.walk(tree):
+        chained = isinstance(node, ast.Compare) and len(node.ops) > 1
+        if chained and any(isinstance(op, ast.Is | ast.IsNot) for op in node.ops):
+            return Gate(
+                False,
+                "The test itself is broken, so its failure proves nothing.",
+                f"Python reads `{ast.unparse(node)}` as two comparisons joined by `and`. "
+                "Put brackets around the first one.",
+            )
+    return None
+
+
 def _own_fault(message: str) -> bool:
     """True when the test died of a coding mistake in the test file, not of the bug."""
     if not BROKEN_TEST.search(message.splitlines()[0] if message else ""):
         return False
     where = LOCATION.findall(message)
     return not where or where[-1].endswith(posixpath.basename(REPRO))
+
+
+def names_in(text: str) -> list[str]:
+    """Identifiers an issue is likely about: called, dotted or in backticks, most mentioned first."""
+    parts = re.findall(r"`([^`\n]{2,80})`|\b([A-Za-z_][\w.]*)\s*\(|\b([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)", text)
+    names = [n for groups in parts for g in groups for n in re.findall(r"[A-Za-z_]\w{2,}", g)]
+    return sorted(dict.fromkeys(names), key=lambda n: -names.count(n))
 
 
 def safe_path(path: str) -> str:

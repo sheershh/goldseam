@@ -1,0 +1,487 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "r1chardj0n3s/parse",
+  "number": 274,
+  "title": "Timezone-aware results cannot be unpickled or deep-copied",
+  "body": "## Description\n\nOn master at `7f07b64089338ee7b7db85a752eb45c4816c2657` (`parse.__version__ == \"1.22.3\"`), timezone-aware values returned by the built-in `ti` and `tt` converters can be pickled, but loading those pickles raises `TypeError`. `copy.deepcopy()` fails for the same values. The failure also affects the complete `Result` containing them.\n\nI reproduced this on Windows with CPython 3.13.15. The same public-output reproduction was also exercised on existing CPython 3.9, 3.11, 3.12, 3.14 and PyPy 3.8 interpreters; this is not a claim that their complete test suites or the repository's CI matrix were run.\n\n## Minimal reproduction\n\n```python\nimport pickle\nimport parse\n\nresult = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\nencoded = pickle.dumps(result)  # succeeds\npickle.loads(encoded)\n```\n\nActual result on CPython 3.13.15:\n\n```text\nTypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'\n```\n\nRunning `copy.deepcopy(result)` separately raises the same error. A time-only example is `parse.parse(\"{:tt}\", \"10:30 +0800\")`. Both the extracted value and its enclosing `Result` are affected. Naive values such as `parse.parse(\"{:ti}\", \"2026-11-02T10:30:00\")` are successful controls.\n\n## Expected behavior and cause\n\nA round trip or deep copy should preserve the parsed value, UTC offset, timezone name, and the `Result` fields and spans. `FixedTzOffset` requires `offset` and `name`, while the inherited `tzinfo` pickle reduction currently supplies an empty constructor-argument tuple. The saved instance state is therefore never restored, because construction fails first.\n\nThis is distinct from #110 / #111, which concern pickling compiled `Parser` converters. The complete open PR patch snapshot was inspected, and its PR heads/file counts were rechecked immediately before filing; no matching fix was found. This cannot rule out unpublished work.\n\n## AI disclosure\n\nAgent: Hermes Agent (Nous Research)\nModel: gpt-6.1-sol (openai-codex)\nNotes: AI-assisted source investigation and reproduction. Commands and raw outputs are retained locally. A narrow local fix and regression checks are ready; their verification boundaries will be documented in the associated pull request.\n",
+  "url": "https://github.com/r1chardj0n3s/parse/issues/274",
+  "base": "7f07b64089338ee7b7db85a752eb45c4816c2657",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T16:51:50+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pickle\nimport copy\nimport parse\nimport datetime\n\n\ndef test_pickle_ti_timezone_aware():\n    # Parse timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    # Pickle and unpickle\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    # Ensure the datetime value and timezone info are preserved\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_ti_timezone_aware():\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_pickle_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n",
+   "evidence": "TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'\ntest_goldseam_repro.py:12: in test_pickle_ti_timezone_aware\n    loaded = pickle.loads(pickled)\n             ^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'",
+   "steps": 1,
+   "seconds": 444.4,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pickle\nimport copy\nimport pytest\nimport parse\nfrom datetime import datetime\n\n\ndef test_pickle_timezone_aware_result_fails():\n    \"\"\"Timezone-aware parse results should be picklable, but currently they raise a TypeError.\"\"\"\n    # Parse a timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    # The parsed value should be a datetime with a tzinfo\n    dt = result[0]\n    assert isinstance(dt, datetime)\n    assert dt.tzinfo is not None\n    # Pickle the result – this should succeed\n    encoded = pickle.dumps(result)\n    # Unpickling should raise a TypeError due to FixedTzOffset missing arguments\n    with pytest.raises(TypeError) as exc:\n        pickle.loads(encoded)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_deepcopy_timezone_aware_result_fails():\n    \"\"\"Deep copying a timezone-aware parse result currently raises a TypeError.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    with pytest.raises(TypeError) as exc:\n        copy.deepcopy(result)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_pickle_naive_datetime_succeeds():\n    \"\"\"A naive datetime parse result should pickle and unpickle without error.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00\")\n    assert result is not None\n    encoded = pickle.dumps(result)\n    loaded = pickle.loads(encoded)\n    assert loaded == result\n",
+   "evidence": "assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:40: in test_pickle_naive_datetime_succeeds\n    assert loaded == result\nE   assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\nE     \nE     Use -v to get more diff",
+   "steps": 1,
+   "seconds": 185.0,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pickle\nimport copy\nimport parse\nimport datetime\n\n\ndef test_pickle_ti_timezone_aware():\n    # Parse timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    # Pickle and unpickle\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    # Ensure the datetime value and timezone info are preserved\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_ti_timezone_aware():\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_pickle_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n",
+     "ok": true,
+     "before": "TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'\ntest_goldseam_repro.py:12: in test_pickle_ti_timezone_aware\n    loaded = pickle.loads(pickled)\n             ^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'",
+     "after": "",
+     "cases": {
+      "test_deepcopy_ti_timezone_aware": true,
+      "test_deepcopy_tt_timezone_aware": true,
+      "test_pickle_ti_timezone_aware": true,
+      "test_pickle_tt_timezone_aware": true
+     },
+     "gained": [
+      "test_deepcopy_ti_timezone_aware",
+      "test_deepcopy_tt_timezone_aware",
+      "test_pickle_ti_timezone_aware",
+      "test_pickle_tt_timezone_aware"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pickle\nimport copy\nimport pytest\nimport parse\nfrom datetime import datetime\n\n\ndef test_pickle_timezone_aware_result_fails():\n    \"\"\"Timezone-aware parse results should be picklable, but currently they raise a TypeError.\"\"\"\n    # Parse a timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    # The parsed value should be a datetime with a tzinfo\n    dt = result[0]\n    assert isinstance(dt, datetime)\n    assert dt.tzinfo is not None\n    # Pickle the result – this should succeed\n    encoded = pickle.dumps(result)\n    # Unpickling should raise a TypeError due to FixedTzOffset missing arguments\n    with pytest.raises(TypeError) as exc:\n        pickle.loads(encoded)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_deepcopy_timezone_aware_result_fails():\n    \"\"\"Deep copying a timezone-aware parse result currently raises a TypeError.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    with pytest.raises(TypeError) as exc:\n        copy.deepcopy(result)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_pickle_naive_datetime_succeeds():\n    \"\"\"A naive datetime parse result should pickle and unpickle without error.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00\")\n    assert result is not None\n    encoded = pickle.dumps(result)\n    loaded = pickle.loads(encoded)\n    assert loaded == result\n",
+     "ok": false,
+     "before": "assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:40: in test_pickle_naive_datetime_succeeds\n    assert loaded == result\nE   assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\nE     \nE     Use -v to get more diff",
+     "after": "Failed: DID NOT RAISE TypeError\ntest_goldseam_repro.py:20: in test_pickle_timezone_aware_result_fails\n    with pytest.raises(TypeError) as exc:\n         ^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE TypeError",
+     "cases": {
+      "test_deepcopy_timezone_aware_result_fails": false,
+      "test_pickle_naive_datetime_succeeds": false,
+      "test_pickle_timezone_aware_result_fails": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pickle\nimport copy\nimport parse\nimport datetime\n\n\ndef test_pickle_ti_timezone_aware():\n    # Parse timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    # Pickle and unpickle\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    # Ensure the datetime value and timezone info are preserved\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_ti_timezone_aware():\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_pickle_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n",
+     "ok": true,
+     "before": "TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'\ntest_goldseam_repro.py:12: in test_pickle_ti_timezone_aware\n    loaded = pickle.loads(pickled)\n             ^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'",
+     "after": "",
+     "cases": {
+      "test_deepcopy_ti_timezone_aware": true,
+      "test_deepcopy_tt_timezone_aware": true,
+      "test_pickle_ti_timezone_aware": true,
+      "test_pickle_tt_timezone_aware": true
+     },
+     "gained": [
+      "test_deepcopy_ti_timezone_aware",
+      "test_deepcopy_tt_timezone_aware",
+      "test_pickle_ti_timezone_aware",
+      "test_pickle_tt_timezone_aware"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pickle\nimport copy\nimport pytest\nimport parse\nfrom datetime import datetime\n\n\ndef test_pickle_timezone_aware_result_fails():\n    \"\"\"Timezone-aware parse results should be picklable, but currently they raise a TypeError.\"\"\"\n    # Parse a timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    # The parsed value should be a datetime with a tzinfo\n    dt = result[0]\n    assert isinstance(dt, datetime)\n    assert dt.tzinfo is not None\n    # Pickle the result – this should succeed\n    encoded = pickle.dumps(result)\n    # Unpickling should raise a TypeError due to FixedTzOffset missing arguments\n    with pytest.raises(TypeError) as exc:\n        pickle.loads(encoded)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_deepcopy_timezone_aware_result_fails():\n    \"\"\"Deep copying a timezone-aware parse result currently raises a TypeError.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    with pytest.raises(TypeError) as exc:\n        copy.deepcopy(result)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_pickle_naive_datetime_succeeds():\n    \"\"\"A naive datetime parse result should pickle and unpickle without error.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00\")\n    assert result is not None\n    encoded = pickle.dumps(result)\n    loaded = pickle.loads(encoded)\n    assert loaded == result\n",
+     "ok": false,
+     "before": "assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:40: in test_pickle_naive_datetime_succeeds\n    assert loaded == result\nE   assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\nE     \nE     Use -v to get more diff",
+     "after": "Failed: DID NOT RAISE TypeError\ntest_goldseam_repro.py:20: in test_pickle_timezone_aware_result_fails\n    with pytest.raises(TypeError) as exc:\n         ^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE TypeError",
+     "cases": {
+      "test_deepcopy_timezone_aware_result_fails": false,
+      "test_pickle_naive_datetime_succeeds": false,
+      "test_pickle_timezone_aware_result_fails": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-2": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pickle\nimport copy\nimport parse\nimport datetime\n\n\ndef test_pickle_ti_timezone_aware():\n    # Parse timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    # Pickle and unpickle\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    # Ensure the datetime value and timezone info are preserved\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_ti_timezone_aware():\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_pickle_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n",
+     "ok": true,
+     "before": "TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'\ntest_goldseam_repro.py:12: in test_pickle_ti_timezone_aware\n    loaded = pickle.loads(pickled)\n             ^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'",
+     "after": "",
+     "cases": {
+      "test_deepcopy_ti_timezone_aware": true,
+      "test_deepcopy_tt_timezone_aware": true,
+      "test_pickle_ti_timezone_aware": true,
+      "test_pickle_tt_timezone_aware": true
+     },
+     "gained": [
+      "test_deepcopy_ti_timezone_aware",
+      "test_deepcopy_tt_timezone_aware",
+      "test_pickle_ti_timezone_aware",
+      "test_pickle_tt_timezone_aware"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pickle\nimport copy\nimport pytest\nimport parse\nfrom datetime import datetime\n\n\ndef test_pickle_timezone_aware_result_fails():\n    \"\"\"Timezone-aware parse results should be picklable, but currently they raise a TypeError.\"\"\"\n    # Parse a timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    # The parsed value should be a datetime with a tzinfo\n    dt = result[0]\n    assert isinstance(dt, datetime)\n    assert dt.tzinfo is not None\n    # Pickle the result – this should succeed\n    encoded = pickle.dumps(result)\n    # Unpickling should raise a TypeError due to FixedTzOffset missing arguments\n    with pytest.raises(TypeError) as exc:\n        pickle.loads(encoded)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_deepcopy_timezone_aware_result_fails():\n    \"\"\"Deep copying a timezone-aware parse result currently raises a TypeError.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    with pytest.raises(TypeError) as exc:\n        copy.deepcopy(result)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_pickle_naive_datetime_succeeds():\n    \"\"\"A naive datetime parse result should pickle and unpickle without error.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00\")\n    assert result is not None\n    encoded = pickle.dumps(result)\n    loaded = pickle.loads(encoded)\n    assert loaded == result\n",
+     "ok": false,
+     "before": "assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:40: in test_pickle_naive_datetime_succeeds\n    assert loaded == result\nE   assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\nE     \nE     Use -v to get more diff",
+     "after": "Failed: DID NOT RAISE TypeError\ntest_goldseam_repro.py:20: in test_pickle_timezone_aware_result_fails\n    with pytest.raises(TypeError) as exc:\n         ^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE TypeError",
+     "cases": {
+      "test_deepcopy_timezone_aware_result_fails": false,
+      "test_pickle_naive_datetime_succeeds": false,
+      "test_pickle_timezone_aware_result_fails": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-3": {
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pickle\nimport copy\nimport parse\nimport datetime\n\n\ndef test_pickle_ti_timezone_aware():\n    # Parse timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    # Pickle and unpickle\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    # Ensure the datetime value and timezone info are preserved\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_ti_timezone_aware():\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_pickle_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n",
+     "ok": true,
+     "before": "TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'\ntest_goldseam_repro.py:12: in test_pickle_ti_timezone_aware\n    loaded = pickle.loads(pickled)\n             ^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'",
+     "after": "",
+     "cases": {
+      "test_deepcopy_ti_timezone_aware": true,
+      "test_deepcopy_tt_timezone_aware": true,
+      "test_pickle_ti_timezone_aware": true,
+      "test_pickle_tt_timezone_aware": true
+     },
+     "gained": [
+      "test_deepcopy_ti_timezone_aware",
+      "test_deepcopy_tt_timezone_aware",
+      "test_pickle_ti_timezone_aware",
+      "test_pickle_tt_timezone_aware"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pickle\nimport copy\nimport pytest\nimport parse\nfrom datetime import datetime\n\n\ndef test_pickle_timezone_aware_result_fails():\n    \"\"\"Timezone-aware parse results should be picklable, but currently they raise a TypeError.\"\"\"\n    # Parse a timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    # The parsed value should be a datetime with a tzinfo\n    dt = result[0]\n    assert isinstance(dt, datetime)\n    assert dt.tzinfo is not None\n    # Pickle the result – this should succeed\n    encoded = pickle.dumps(result)\n    # Unpickling should raise a TypeError due to FixedTzOffset missing arguments\n    with pytest.raises(TypeError) as exc:\n        pickle.loads(encoded)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_deepcopy_timezone_aware_result_fails():\n    \"\"\"Deep copying a timezone-aware parse result currently raises a TypeError.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    with pytest.raises(TypeError) as exc:\n        copy.deepcopy(result)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_pickle_naive_datetime_succeeds():\n    \"\"\"A naive datetime parse result should pickle and unpickle without error.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00\")\n    assert result is not None\n    encoded = pickle.dumps(result)\n    loaded = pickle.loads(encoded)\n    assert loaded == result\n",
+     "ok": false,
+     "before": "assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:40: in test_pickle_naive_datetime_succeeds\n    assert loaded == result\nE   assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\nE     \nE     Use -v to get more diff",
+     "after": "Failed: DID NOT RAISE TypeError\ntest_goldseam_repro.py:20: in test_pickle_timezone_aware_result_fails\n    with pytest.raises(TypeError) as exc:\n         ^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE TypeError",
+     "cases": {
+      "test_deepcopy_timezone_aware_result_fails": false,
+      "test_pickle_naive_datetime_succeeds": false,
+      "test_pickle_timezone_aware_result_fails": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 649.4,
+ "steps": 2,
+ "baseline_passed": 117,
+ "usage": {
+  "tokens_in": 8052,
+  "tokens_out": 1953,
+  "tokens_cached": 4021,
+  "calls": 2,
+  "waited": 0,
+  "thinking": 625.3
+ },
+ "patches": {
+  "maintainers": "diff --git a/parse/__init__.py b/parse/__init__.py\nindex 1a722c1..f4fe366 100644\n--- a/parse/__init__.py\n+++ b/parse/__init__.py\n@@ -123,6 +123,9 @@ class FixedTzOffset(tzinfo):\n         self._offset = timedelta(minutes=offset)\n         self._name = name\n \n+    def __getinitargs__(self):\n+        return self._offset.total_seconds() / 60, self._name\n+\n     def __repr__(self):\n         return \"<%s %s %s>\" % (self.__class__.__name__, self._name, self._offset)\n \n",
+  "attempt-1": "diff --git a/parse/__init__.py b/parse/__init__.py\nindex 1a722c1..93b283d 100644\n--- a/parse/__init__.py\n+++ b/parse/__init__.py\n@@ -123,6 +123,11 @@ class FixedTzOffset(tzinfo):\n         self._offset = timedelta(minutes=offset)\n         self._name = name\n \n+    def __reduce__(self):\n+        # Provide state for pickling: use offset in minutes and name\n+        offset_minutes = int(self._offset.total_seconds() // 60)\n+        return (self.__class__, (offset_minutes, self._name))\n+\n     def __repr__(self):\n         return \"<%s %s %s>\" % (self.__class__.__name__, self._name, self._offset)\n \n",
+  "attempt-2": "diff --git a/parse/__init__.py b/parse/__init__.py\nindex 1a722c1..0e5fc4a 100644\n--- a/parse/__init__.py\n+++ b/parse/__init__.py\n@@ -140,6 +140,14 @@ class FixedTzOffset(tzinfo):\n             return NotImplemented\n         return self._name == other._name and self._offset == other._offset\n \n+    def __reduce__(self):\n+        offset_minutes = int(self._offset.total_seconds() // 60)\n+        return (self.__class__, (offset_minutes, self._name))\n+\n+\n+def __reduce__(self):\n+    offset_minutes = int(self._offset.total_seconds() // 60)\n+    return (self.__class__, (offset_minutes, self._name))\n \n MONTHS_MAP = {\n     \"Jan\": 1,\n",
+  "attempt-3": "diff --git a/parse/__init__.py b/parse/__init__.py\nindex 1a722c1..3b53a2b 100644\n--- a/parse/__init__.py\n+++ b/parse/__init__.py\n@@ -140,6 +140,18 @@ class FixedTzOffset(tzinfo):\n             return NotImplemented\n         return self._name == other._name and self._offset == other._offset\n \n+    def __reduce__(self):\n+        \"\"\"Provide a reduction for pickling.\n+\n+        ``datetime`` will otherwise attempt to call ``FixedTzOffset()`` with no\n+        arguments, which raises a :class:`TypeError`.  Returning the\n+        constructor along with the ``offset`` (in minutes) and ``name``\n+        arguments restores round‑tripping.\n+        \"\"\"\n+        # ``self._offset`` is a ``timedelta``; convert to integer minutes.\n+        minutes = int(self._offset.total_seconds() // 60)\n+        return (self.__class__, (minutes, self._name))\n+\n \n MONTHS_MAP = {\n     \"Jan\": 1,\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "r1chardj0n3s/parse",
+   "number": 274,
+   "title": "Timezone-aware results cannot be unpickled or deep-copied",
+   "body": "## Description\n\nOn master at `7f07b64089338ee7b7db85a752eb45c4816c2657` (`parse.__version__ == \"1.22.3\"`), timezone-aware values returned by the built-in `ti` and `tt` converters can be pickled, but loading those pickles raises `TypeError`. `copy.deepcopy()` fails for the same values. The failure also affects the complete `Result` containing them.\n\nI reproduced this on Windows with CPython 3.13.15. The same public-output reproduction was also exercised on existing CPython 3.9, 3.11, 3.12, 3.14 and PyPy 3.8 interpreters; this is not a claim that their complete test suites or the repository's CI matrix were run.\n\n## Minimal reproduction\n\n```python\nimport pickle\nimport parse\n\nresult = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\nencoded = pickle.dumps(result)  # succeeds\npickle.loads(encoded)\n```\n\nActual result on CPython 3.13.15:\n\n```text\nTypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'\n```\n\nRunning `copy.deepcopy(result)` separately raises the same error. A time-only example is `parse.parse(\"{:tt}\", \"10:30 +0800\")`. Both the extracted value and its enclosing `Result` are affected. Naive values such as `parse.parse(\"{:ti}\", \"2026-11-02T10:30:00\")` are successful controls.\n\n## Expected behavior and cause\n\nA round trip or deep copy should preserve the parsed value, UTC offset, timezone name, and the `Result` fields and spans. `FixedTzOffset` requires `offset` and `name`, while the inherited `tzinfo` pickle reduction currently supplies an empty constructor-argument tuple. The saved instance state is therefore never restored, because construction fails first.\n\nThis is distinct from #110 / #111, which concern pickling compiled `Parser` converters. The complete open PR patch snapshot was inspected, and its PR heads/file counts were rechecked immediately before filing; no matching fix was found. This cannot rule out unpublished work.\n\n## AI disclosure\n\nAgent: Hermes Agent (Nous Research)\nModel: gpt-6.1-sol (openai-codex)\nNotes: AI-assisted source investigation and reproduction. Commands and raw outputs are retained locally. A narrow local fix and regression checks are ready; their verification boundaries will be documented in the associated pull request.\n",
+   "url": "https://github.com/r1chardj0n3s/parse/issues/274",
+   "base": "7f07b64089338ee7b7db85a752eb45c4816c2657",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.37,
+   "kind": "files",
+   "files": [
+    {
+     "path": "parse/__init__.py",
+     "lines": 1112
+    }
+   ]
+  },
+  {
+   "t": 4.74,
+   "kind": "sealed"
+  },
+  {
+   "t": 6.5,
+   "kind": "baseline",
+   "passed": 117,
+   "failed": 0
+  },
+  {
+   "t": 6.62,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 7.67,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 450.05,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pickle\nimport copy\nimport parse\nimport datetime\n\n\ndef test_pickle_ti_timezone_aware():\n    # Parse timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    # Pickle and unpickle\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    # Ensure the datetime value and timezone info are preserved\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_ti_timezone_aware():\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fi …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 451.01,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'\ntest_goldseam_repro.py:12: in test_pickle_ti_timezone_aware\n    loaded = pickle.loads(pickled)\n             ^^^^^^^^^^^^^^^^^^^^^\nE   TypeError: FixedTzOffset.__init__() missing 2 required positional arguments: 'offset' and 'name'",
+   "code": "import pickle\nimport copy\nimport parse\nimport datetime\n\n\ndef test_pickle_ti_timezone_aware():\n    # Parse timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    # Pickle and unpickle\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    # Ensure the datetime value and timezone info are preserved\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_ti_timezone_aware():\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_pickle_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    pickled = pickle.dumps(result)\n    loaded = pickle.loads(pickled)\n    assert loaded.fixed[0] == result.fixed[0]\n    assert type(loaded.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert loaded.fixed[0].tzinfo == result.fixed[0].tzinfo\n\n\ndef test_deepcopy_tt_timezone_aware():\n    result = parse.parse(\"{:tt}\", \"10:30 +0800\")\n    copy_result = copy.deepcopy(result)\n    assert copy_result.fixed[0] == result.fixed[0]\n    assert type(copy_result.fixed[0].tzinfo) == type(result.fixed[0].tzinfo)\n    assert copy_result.fixed[0].tzinfo == result.fixed[0].tzinfo\n"
+  },
+  {
+   "t": 451.06,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 451.18,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 452.23,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 635.15,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pickle\nimport copy\nimport pytest\nimport parse\nfrom datetime import datetime\n\n\ndef test_pickle_timezone_aware_result_fails():\n    \"\"\"Timezone-aware parse results should be picklable, but currently they raise a TypeError.\"\"\"\n    # Parse a timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    # The parsed value should be a datetime with a tzinfo\n    dt = result[0]\n    assert isinstance(dt, datetime)\n    assert dt.tzinfo is not None\n    # Pickle the result – this should succeed\n    encoded = pickle.dumps(result)\n    # Unpickling should raise a TypeError due to FixedTzOffset missing arguments\n    with pytest.raises(TypeErro …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 636.09,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:40: in test_pickle_naive_datetime_succeeds\n    assert loaded == result\nE   assert <Result (date... 10, 30),) {}> == <Result (date... 10, 30),) {}>\nE     \nE     Use -v to get more diff",
+   "code": "import pickle\nimport copy\nimport pytest\nimport parse\nfrom datetime import datetime\n\n\ndef test_pickle_timezone_aware_result_fails():\n    \"\"\"Timezone-aware parse results should be picklable, but currently they raise a TypeError.\"\"\"\n    # Parse a timezone-aware datetime\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    # The parsed value should be a datetime with a tzinfo\n    dt = result[0]\n    assert isinstance(dt, datetime)\n    assert dt.tzinfo is not None\n    # Pickle the result – this should succeed\n    encoded = pickle.dumps(result)\n    # Unpickling should raise a TypeError due to FixedTzOffset missing arguments\n    with pytest.raises(TypeError) as exc:\n        pickle.loads(encoded)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_deepcopy_timezone_aware_result_fails():\n    \"\"\"Deep copying a timezone-aware parse result currently raises a TypeError.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00+08:00\")\n    assert result is not None\n    with pytest.raises(TypeError) as exc:\n        copy.deepcopy(result)\n    assert \"FixedTzOffset.__init__\" in str(exc.value)\n\n\ndef test_pickle_naive_datetime_succeeds():\n    \"\"\"A naive datetime parse result should pickle and unpickle without error.\"\"\"\n    result = parse.parse(\"{:ti}\", \"2026-11-02T10:30:00\")\n    assert result is not None\n    encoded = pickle.dumps(result)\n    loaded = pickle.loads(encoded)\n    assert loaded == result\n"
+  },
+  {
+   "t": 636.15,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 636.15,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 638.07,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 638.6,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE TypeError\ntest_goldseam_repro.py:20: in test_pickle_timezone_aware_result_fails\n    with pytest.raises(TypeError) as exc:\n         ^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE TypeError"
+  },
+  {
+   "t": 639.45,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 117
+  },
+  {
+   "t": 639.45,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 641.39,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 641.93,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE TypeError\ntest_goldseam_repro.py:20: in test_pickle_timezone_aware_result_fails\n    with pytest.raises(TypeError) as exc:\n         ^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE TypeError"
+  },
+  {
+   "t": 642.79,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 117
+  },
+  {
+   "t": 642.79,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 644.73,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 645.24,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE TypeError\ntest_goldseam_repro.py:20: in test_pickle_timezone_aware_result_fails\n    with pytest.raises(TypeError) as exc:\n         ^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE TypeError"
+  },
+  {
+   "t": 646.1,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 117
+  },
+  {
+   "t": 646.1,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 648.01,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 648.52,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE TypeError\ntest_goldseam_repro.py:20: in test_pickle_timezone_aware_result_fails\n    with pytest.raises(TypeError) as exc:\n         ^^^^^^^^^^^^^^^^^^^^^^^^\nE   Failed: DID NOT RAISE TypeError"
+  },
+  {
+   "t": 649.38,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 117
+  },
+  {
+   "t": 649.38,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  },
+  {
+   "t": 649.38,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  },
+  {
+   "t": 649.38,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  },
+  {
+   "t": 649.38,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "unclear",
+   "reason": "The separate tests disagree about whether the bug is gone."
+  }
+ ],
+ "case": "parse-274",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": false
+  },
+  "attempt-3": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

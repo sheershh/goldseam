@@ -1,0 +1,580 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "prettytable/prettytable",
+  "number": 474,
+  "title": "from_html() raises ValueError on a row with fewer cells than the header (off-by-one in padding)",
+  "body": "### Description\n\n`from_html()` / `from_html_one()` raise `ValueError` on a perfectly normal ragged HTML table where a data row has fewer `<td>` cells than the header has `<th>` cells. The short-row padding loop is off by one, so the row is never padded up to the header width and `add_row` rejects it.\n\n### Reproduction\n\n```python\nfrom prettytable import from_html\n\nfrom_html(\"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\")\n# ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\n```\n\n### Expected vs actual\n\n- expected: the missing cell is padded (empty), table builds\n- actual: `ValueError`, the whole parse fails\n\n### Root cause\n\nIn the HTML handler's row-padding loop, the count of cells to append is computed correctly but the loop iterates `range(1, appends)` instead of `range(1, appends + 1)`, so it pads one cell short (and pads zero cells when exactly one is missing). Normalizing ragged rows is exactly what `from_html` is meant to handle.\n",
+  "url": "https://github.com/prettytable/prettytable/issues/474",
+  "base": "5fec60c0fd85530e5299d8c6e39dc030bfd7ce9f",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T20:40:54+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom prettytable import from_html, from_html_one\n\n# Test that a ragged row is padded correctly when parsing HTML tables\n\ndef test_from_html_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    tables = from_html(html)\n    # Expect a single table\n    assert len(tables) == 1\n    table = tables[0]\n\n    # The header should have 2 columns\n    assert table.field_names == ['a', 'b']\n    # The single data row should be padded to two cells\n    assert len(table._rows) == 1\n    assert table._rows[0] == ['1', '']\n\n    # The string representation should contain both columns\n    table_str = table.get_string()\n    assert '1' in table_str\n    # Ensure there is an empty column after '1'\n    # The table string has a separator '|' between columns\n    assert '| 1 |' in table_str or '| 1 | |' in table_str\n\n# Also test using the convenience wrapper from_html_one\n\ndef test_from_html_one_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    table = from_html_one(html)\n    assert table.field_names == ['a', 'b']\n    assert table._rows[0] == ['1', '']\n",
+   "evidence": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:13: in test_from_html_ragged_row_is_padded\n    tables = from_html(html)\n             ^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+   "steps": 2,
+   "seconds": 429.2,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom prettytable import from_html_one\n\n\ndef test_from_html_ragged_rows_pads_missing_cells():\n    # Header has two columns, data row has only one cell\n    html = \"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\"\n    table = from_html_one(html)\n    # The table should have two field names\n    assert table.field_names == [\"a\", \"b\"], \"Header should contain two fields\"\n    # There should be exactly one data row\n    assert len(table._rows) == 1, \"There should be a single data row\"\n    # The row should have been padded to match the header width\n    assert len(table._rows[0]) == 2, \"Row was not padded to the header width\"\n    # The first cell should contain the original data, the second should be empty\n    assert table._rows[0][0] == \"1\", \"First cell should contain the data\"\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\n",
+   "evidence": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:8: in test_from_html_ragged_rows_pads_missing_cells\n    table = from_html_one(html)\n            ^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3260: in from_html_one\n    tables = from_html(html_code, **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+   "steps": 7,
+   "seconds": 513.2,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "fails",
+   "reason": "2 of the 2 separate tests of the bug still fail with the fix applied.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom prettytable import from_html, from_html_one\n\n# Test that a ragged row is padded correctly when parsing HTML tables\n\ndef test_from_html_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    tables = from_html(html)\n    # Expect a single table\n    assert len(tables) == 1\n    table = tables[0]\n\n    # The header should have 2 columns\n    assert table.field_names == ['a', 'b']\n    # The single data row should be padded to two cells\n    assert len(table._rows) == 1\n    assert table._rows[0] == ['1', '']\n\n    # The string representation should contain both columns\n    table_str = table.get_string()\n    assert '1' in table_str\n    # Ensure there is an empty column after '1'\n    # The table string has a separator '|' between columns\n    assert '| 1 |' in table_str or '| 1 | |' in table_str\n\n# Also test using the convenience wrapper from_html_one\n\ndef test_from_html_one_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    table = from_html_one(html)\n    assert table.field_names == ['a', 'b']\n    assert table._rows[0] == ['1', '']\n",
+     "ok": false,
+     "before": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:13: in test_from_html_ragged_row_is_padded\n    tables = from_html(html)\n             ^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+     "after": "AssertionError: assert ['1', '-'] == ['1', '']\n  \n  At index 1 diff: '-' != ''\n  Use -v to get more diff\ntest_goldseam_repro.py:22: in test_from_html_ragged_row_is_padded\n    assert table._rows[0] == ['1', '']\nE   AssertionError: assert ['1', '-'] == ['1', '']\nE     \nE     At index 1 diff: '-' != ''\nE     Use -v to get more diff",
+     "cases": {
+      "test_from_html_one_ragged_row_is_padded": false,
+      "test_from_html_ragged_row_is_padded": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom prettytable import from_html_one\n\n\ndef test_from_html_ragged_rows_pads_missing_cells():\n    # Header has two columns, data row has only one cell\n    html = \"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\"\n    table = from_html_one(html)\n    # The table should have two field names\n    assert table.field_names == [\"a\", \"b\"], \"Header should contain two fields\"\n    # There should be exactly one data row\n    assert len(table._rows) == 1, \"There should be a single data row\"\n    # The row should have been padded to match the header width\n    assert len(table._rows[0]) == 2, \"Row was not padded to the header width\"\n    # The first cell should contain the original data, the second should be empty\n    assert table._rows[0][0] == \"1\", \"First cell should contain the data\"\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\n",
+     "ok": false,
+     "before": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:8: in test_from_html_ragged_rows_pads_missing_cells\n    table = from_html_one(html)\n            ^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3260: in from_html_one\n    tables = from_html(html_code, **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+     "after": "AssertionError: Second cell should be padded with an empty string\nassert '-' == ''\n  \n  + -\ntest_goldseam_repro.py:17: in test_from_html_ragged_rows_pads_missing_cells\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\nE   AssertionError: Second cell should be padded with an empty string\nE   assert '-' == ''\nE     \nE     + -",
+     "cases": {
+      "test_from_html_ragged_rows_pads_missing_cells": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 336 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom prettytable import from_html, from_html_one\n\n# Test that a ragged row is padded correctly when parsing HTML tables\n\ndef test_from_html_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    tables = from_html(html)\n    # Expect a single table\n    assert len(tables) == 1\n    table = tables[0]\n\n    # The header should have 2 columns\n    assert table.field_names == ['a', 'b']\n    # The single data row should be padded to two cells\n    assert len(table._rows) == 1\n    assert table._rows[0] == ['1', '']\n\n    # The string representation should contain both columns\n    table_str = table.get_string()\n    assert '1' in table_str\n    # Ensure there is an empty column after '1'\n    # The table string has a separator '|' between columns\n    assert '| 1 |' in table_str or '| 1 | |' in table_str\n\n# Also test using the convenience wrapper from_html_one\n\ndef test_from_html_one_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    table = from_html_one(html)\n    assert table.field_names == ['a', 'b']\n    assert table._rows[0] == ['1', '']\n",
+     "ok": true,
+     "before": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:13: in test_from_html_ragged_row_is_padded\n    tables = from_html(html)\n             ^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+     "after": "",
+     "cases": {
+      "test_from_html_one_ragged_row_is_padded": true,
+      "test_from_html_ragged_row_is_padded": true
+     },
+     "gained": [
+      "test_from_html_one_ragged_row_is_padded",
+      "test_from_html_ragged_row_is_padded"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom prettytable import from_html_one\n\n\ndef test_from_html_ragged_rows_pads_missing_cells():\n    # Header has two columns, data row has only one cell\n    html = \"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\"\n    table = from_html_one(html)\n    # The table should have two field names\n    assert table.field_names == [\"a\", \"b\"], \"Header should contain two fields\"\n    # There should be exactly one data row\n    assert len(table._rows) == 1, \"There should be a single data row\"\n    # The row should have been padded to match the header width\n    assert len(table._rows[0]) == 2, \"Row was not padded to the header width\"\n    # The first cell should contain the original data, the second should be empty\n    assert table._rows[0][0] == \"1\", \"First cell should contain the data\"\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\n",
+     "ok": true,
+     "before": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:8: in test_from_html_ragged_rows_pads_missing_cells\n    table = from_html_one(html)\n            ^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3260: in from_html_one\n    tables = from_html(html_code, **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+     "after": "",
+     "cases": {
+      "test_from_html_ragged_rows_pads_missing_cells": true
+     },
+     "gained": [
+      "test_from_html_ragged_rows_pads_missing_cells"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-2": {
+   "verdict": "fails",
+   "reason": "2 of the 2 separate tests of the bug still fail with the fix applied.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom prettytable import from_html, from_html_one\n\n# Test that a ragged row is padded correctly when parsing HTML tables\n\ndef test_from_html_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    tables = from_html(html)\n    # Expect a single table\n    assert len(tables) == 1\n    table = tables[0]\n\n    # The header should have 2 columns\n    assert table.field_names == ['a', 'b']\n    # The single data row should be padded to two cells\n    assert len(table._rows) == 1\n    assert table._rows[0] == ['1', '']\n\n    # The string representation should contain both columns\n    table_str = table.get_string()\n    assert '1' in table_str\n    # Ensure there is an empty column after '1'\n    # The table string has a separator '|' between columns\n    assert '| 1 |' in table_str or '| 1 | |' in table_str\n\n# Also test using the convenience wrapper from_html_one\n\ndef test_from_html_one_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    table = from_html_one(html)\n    assert table.field_names == ['a', 'b']\n    assert table._rows[0] == ['1', '']\n",
+     "ok": false,
+     "before": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:13: in test_from_html_ragged_row_is_padded\n    tables = from_html(html)\n             ^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+     "after": "AssertionError: assert ['1', '-'] == ['1', '']\n  \n  At index 1 diff: '-' != ''\n  Use -v to get more diff\ntest_goldseam_repro.py:22: in test_from_html_ragged_row_is_padded\n    assert table._rows[0] == ['1', '']\nE   AssertionError: assert ['1', '-'] == ['1', '']\nE     \nE     At index 1 diff: '-' != ''\nE     Use -v to get more diff",
+     "cases": {
+      "test_from_html_one_ragged_row_is_padded": false,
+      "test_from_html_ragged_row_is_padded": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom prettytable import from_html_one\n\n\ndef test_from_html_ragged_rows_pads_missing_cells():\n    # Header has two columns, data row has only one cell\n    html = \"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\"\n    table = from_html_one(html)\n    # The table should have two field names\n    assert table.field_names == [\"a\", \"b\"], \"Header should contain two fields\"\n    # There should be exactly one data row\n    assert len(table._rows) == 1, \"There should be a single data row\"\n    # The row should have been padded to match the header width\n    assert len(table._rows[0]) == 2, \"Row was not padded to the header width\"\n    # The first cell should contain the original data, the second should be empty\n    assert table._rows[0][0] == \"1\", \"First cell should contain the data\"\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\n",
+     "ok": false,
+     "before": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:8: in test_from_html_ragged_rows_pads_missing_cells\n    table = from_html_one(html)\n            ^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3260: in from_html_one\n    tables = from_html(html_code, **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+     "after": "AssertionError: Second cell should be padded with an empty string\nassert '-' == ''\n  \n  + -\ntest_goldseam_repro.py:17: in test_from_html_ragged_rows_pads_missing_cells\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\nE   AssertionError: Second cell should be padded with an empty string\nE   assert '-' == ''\nE     \nE     + -",
+     "cases": {
+      "test_from_html_ragged_rows_pads_missing_cells": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-3": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 336 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nfrom prettytable import from_html, from_html_one\n\n# Test that a ragged row is padded correctly when parsing HTML tables\n\ndef test_from_html_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    tables = from_html(html)\n    # Expect a single table\n    assert len(tables) == 1\n    table = tables[0]\n\n    # The header should have 2 columns\n    assert table.field_names == ['a', 'b']\n    # The single data row should be padded to two cells\n    assert len(table._rows) == 1\n    assert table._rows[0] == ['1', '']\n\n    # The string representation should contain both columns\n    table_str = table.get_string()\n    assert '1' in table_str\n    # Ensure there is an empty column after '1'\n    # The table string has a separator '|' between columns\n    assert '| 1 |' in table_str or '| 1 | |' in table_str\n\n# Also test using the convenience wrapper from_html_one\n\ndef test_from_html_one_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    table = from_html_one(html)\n    assert table.field_names == ['a', 'b']\n    assert table._rows[0] == ['1', '']\n",
+     "ok": true,
+     "before": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:13: in test_from_html_ragged_row_is_padded\n    tables = from_html(html)\n             ^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+     "after": "",
+     "cases": {
+      "test_from_html_one_ragged_row_is_padded": true,
+      "test_from_html_ragged_row_is_padded": true
+     },
+     "gained": [
+      "test_from_html_one_ragged_row_is_padded",
+      "test_from_html_ragged_row_is_padded"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom prettytable import from_html_one\n\n\ndef test_from_html_ragged_rows_pads_missing_cells():\n    # Header has two columns, data row has only one cell\n    html = \"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\"\n    table = from_html_one(html)\n    # The table should have two field names\n    assert table.field_names == [\"a\", \"b\"], \"Header should contain two fields\"\n    # There should be exactly one data row\n    assert len(table._rows) == 1, \"There should be a single data row\"\n    # The row should have been padded to match the header width\n    assert len(table._rows[0]) == 2, \"Row was not padded to the header width\"\n    # The first cell should contain the original data, the second should be empty\n    assert table._rows[0][0] == \"1\", \"First cell should contain the data\"\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\n",
+     "ok": true,
+     "before": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:8: in test_from_html_ragged_rows_pads_missing_cells\n    table = from_html_one(html)\n            ^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3260: in from_html_one\n    tables = from_html(html_code, **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+     "after": "",
+     "cases": {
+      "test_from_html_ragged_rows_pads_missing_cells": true
+     },
+     "gained": [
+      "test_from_html_ragged_rows_pads_missing_cells"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 957.9,
+ "steps": 9,
+ "baseline_passed": 336,
+ "usage": {
+  "tokens_in": 28358,
+  "tokens_out": 4456,
+  "tokens_cached": 22065,
+  "calls": 9,
+  "waited": 0,
+  "thinking": 939.5
+ },
+ "patches": {
+  "maintainers": "diff --git a/src/prettytable/prettytable.py b/src/prettytable/prettytable.py\nindex 4cf2f38..1656a3e 100644\n--- a/src/prettytable/prettytable.py\n+++ b/src/prettytable/prettytable.py\n@@ -3202,8 +3202,7 @@ def _make_table_handler():\n             for row in self.rows:\n                 if len(row[0]) < self.max_row_width:\n                     appends = self.max_row_width - len(row[0])\n-                    for i in range(1, appends):\n-                        row[0].append(\"-\")\n+                    row[0].extend([\"-\"] * appends)\n \n                 if row[1]:\n                     self.make_fields_unique(row[0])\n",
+  "attempt-1": "diff --git a/src/prettytable/prettytable.py b/src/prettytable/prettytable.py\nindex 4cf2f38..a24647d 100644\n--- a/src/prettytable/prettytable.py\n+++ b/src/prettytable/prettytable.py\n@@ -3202,8 +3202,8 @@ def _make_table_handler():\n             for row in self.rows:\n                 if len(row[0]) < self.max_row_width:\n                     appends = self.max_row_width - len(row[0])\n-                    for i in range(1, appends):\n-                        row[0].append(\"-\")\n+                    for i in range(1, appends + 1):\n+                        row[0].append(\"\")\n \n                 if row[1]:\n                     self.make_fields_unique(row[0])\n",
+  "attempt-2": "diff --git a/src/prettytable/prettytable.py b/src/prettytable/prettytable.py\nindex 4cf2f38..d3311d5 100644\n--- a/src/prettytable/prettytable.py\n+++ b/src/prettytable/prettytable.py\n@@ -3202,7 +3202,7 @@ def _make_table_handler():\n             for row in self.rows:\n                 if len(row[0]) < self.max_row_width:\n                     appends = self.max_row_width - len(row[0])\n-                    for i in range(1, appends):\n+                    for i in range(1, appends + 1):\n                         row[0].append(\"-\")\n \n                 if row[1]:\n",
+  "attempt-3": "diff --git a/src/prettytable/prettytable.py b/src/prettytable/prettytable.py\nindex 4cf2f38..77d958f 100644\n--- a/src/prettytable/prettytable.py\n+++ b/src/prettytable/prettytable.py\n@@ -3202,8 +3202,8 @@ def _make_table_handler():\n             for row in self.rows:\n                 if len(row[0]) < self.max_row_width:\n                     appends = self.max_row_width - len(row[0])\n-                    for i in range(1, appends):\n-                        row[0].append(\"-\")\n+                    for _ in range(appends):\n+                        row[0].append(\"\")\n \n                 if row[1]:\n                     self.make_fields_unique(row[0])\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "prettytable/prettytable",
+   "number": 474,
+   "title": "from_html() raises ValueError on a row with fewer cells than the header (off-by-one in padding)",
+   "body": "### Description\n\n`from_html()` / `from_html_one()` raise `ValueError` on a perfectly normal ragged HTML table where a data row has fewer `<td>` cells than the header has `<th>` cells. The short-row padding loop is off by one, so the row is never padded up to the header width and `add_row` rejects it.\n\n### Reproduction\n\n```python\nfrom prettytable import from_html\n\nfrom_html(\"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\")\n# ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\n```\n\n### Expected vs actual\n\n- expected: the missing cell is padded (empty), table builds\n- actual: `ValueError`, the whole parse fails\n\n### Root cause\n\nIn the HTML handler's row-padding loop, the count of cells to append is computed correctly but the loop iterates `range(1, appends)` instead of `range(1, appends + 1)`, so it pads one cell short (and pads zero cells when exactly one is missing). Normalizing ragged rows is exactly what `from_html` is meant to handle.\n",
+   "url": "https://github.com/prettytable/prettytable/issues/474",
+   "base": "5fec60c0fd85530e5299d8c6e39dc030bfd7ce9f",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.86,
+   "kind": "files",
+   "files": [
+    {
+     "path": "src/prettytable/prettytable.py",
+     "lines": 3352
+    },
+    {
+     "path": "src/prettytable/colortable.py",
+     "lines": 152
+    },
+    {
+     "path": "src/prettytable/__init__.py",
+     "lines": 69
+    },
+    {
+     "path": "src/prettytable/__main__.py",
+     "lines": 47
+    }
+   ]
+  },
+  {
+   "t": 4.27,
+   "kind": "sealed"
+  },
+  {
+   "t": 5.54,
+   "kind": "baseline",
+   "passed": 336,
+   "failed": 1
+  },
+  {
+   "t": 5.63,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 6.22,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 251.23,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom prettytable import from_html, from_html_one\n\n# Test that a ragged row is padded correctly when parsing HTML tables\n\ndef test_from_html_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    tables = from_html(html)\n    # Expect a single table\n    assert len(tables) == 1\n    table = tables[0]\n\n    # The header should have 2 columns\n    assert table.field_names == ['a', 'b']\n    # The single data row should be padded to two cells\n    assert len(table._rows) == 1\n    assert table._rows[0] == ['1', '']\n\n    # The string representation should contain both columns\n    table_str = table.get_str …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 252.03,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:13: in test_from_html_ragged_row_is_padded\n    tables = from_html(html)\n             ^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+   "code": "import pytest\nfrom prettytable import from_html, from_html_one\n\n# Test that a ragged row is padded correctly when parsing HTML tables\n\ndef test_from_html_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    tables = from_html(html)\n    # Expect a single table\n    assert len(tables) == 1\n    table = tables[0]\n\n    # The header should have 2 columns\n    assert table.field_names == ['a', 'b']\n    # The single data row should be padded to two cells\n    assert len(table._rows) == 1\n    assert table._rows[0] == ['1', '']\n\n    # The string representation should contain both columns\n    table_str = table.get_string()\n    assert '1' in table_str\n    # Ensure there is an empty column after '1'\n    # The table string has a separator '|' between columns\n    assert '| 1 |' in table_str or '| 1 | |' in table_str\n\n# Also test using the convenience wrapper from_html_one\n\ndef test_from_html_one_ragged_row_is_padded():\n    html = \"\"\"\n    <table>\n        <tr><th>a</th><th>b</th></tr>\n        <tr><td>1</td></tr>\n    </table>\n    \"\"\"\n    table = from_html_one(html)\n    assert table.field_names == ['a', 'b']\n    assert table._rows[0] == ['1', '']\n"
+  },
+  {
+   "t": 434.78,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 434.82,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 434.9,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 435.46,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 523.38,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "def from_html",
+    "path": "src/prettytable"
+   },
+   "thought": ""
+  },
+  {
+   "t": 523.42,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "src/prettytable/prettytable.py:3244:def from_html(html_code: str, **kwargs) -> list[PrettyTable]:\nsrc/prettytable/prettytable.py:3254:def from_html_one(html_code: str, **kwargs) -> PrettyTable:\n"
+  },
+  {
+   "t": 536.65,
+   "kind": "tool",
+   "step": 2,
+   "tool": "search",
+   "args": {
+    "query": "class _HTMLTableHandler",
+    "path": "src/prettytable"
+   },
+   "thought": ""
+  },
+  {
+   "t": 536.7,
+   "kind": "result",
+   "step": 2,
+   "tool": "search",
+   "ok": true,
+   "text": "No matches. The search is for exact text, so try a shorter phrase."
+  },
+  {
+   "t": 548.95,
+   "kind": "tool",
+   "step": 3,
+   "tool": "search",
+   "args": {
+    "query": "class",
+    "path": "src/prettytable/prettytable.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 548.99,
+   "kind": "result",
+   "step": 3,
+   "tool": "search",
+   "ok": true,
+   "text": "src/prettytable/prettytable.py:45:    class OptionsType(TypedDict):\nsrc/prettytable/prettytable.py:99:class HRuleStyle(IntEnum):\nsrc/prettytable/prettytable.py:106:class VRuleStyle(IntEnum):\nsrc/prettytable/prettytable.py:112:class TableStyle(IntEnum):\nsrc/prettytable/prettytable.py:147:class ObservableDict(dict[str, Any]):\nsrc/prettytable/prettytable.py:150:    This dictionary subclass allows setting a callback function that will be\nsrc/prettytable/prettytable.py:190:class PrettyTable:\nsrc/prettytable/prettytable.py:3016:            {| class=\"wikitable\"\nsrc/prettytable/prettytable.py:3035:            lines.append('{| class=\"wikitable\"')\nsrc/prettytable/prettytable.py:3150:    class _TableHandler(HTMLParser):\nsrc/prettytable/prettytable.py:3227:class TableHandler:\nsrc/prettytable/prettytable.py:3240:        self.__class__ = cls\nsrc/prettytable/prettytable.py:3346:        class OptionsType(TypedDict):\n"
+  },
+  {
+   "t": 572.59,
+   "kind": "tool",
+   "step": 4,
+   "tool": "read_file",
+   "args": {
+    "path": "src/prettytable/prettytable.py",
+    "start": 3140,
+    "end": 3180
+   },
+   "thought": ""
+  },
+  {
+   "t": 572.63,
+   "kind": "result",
+   "step": 4,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/prettytable/prettytable.py, lines 3140 to 3180 of 3352\n 3140      table.field_names = objects[0]\n 3141      for obj in objects[1:]:\n 3142          row = [obj[key] for key in table.field_names]\n 3143          table.add_row(row)\n 3144      return table\n 3145  \n 3146  \n 3147  def _make_table_handler():\n 3148      from html.parser import HTMLParser\n 3149  \n 3150      class _TableHandler(HTMLParser):\n 3151          def __init__(self, **kwargs) -> None:\n 3152              HTMLParser.__init__(self)\n 3153              self.kwargs = kwargs\n 3154              self.tables: list[PrettyTable] = []\n 3155              self.last_row: list[str] = []\n 3156              self.rows: list[tuple[list[str], bool]] = []\n 3157              self.max_row_width = 0\n 3158              self.active: str | None = None\n 3159              self.last_content = \"\"\n 3160              self.is_last_row_header = False\n 3161              self.colspan = 0\n 3162  \n 3163          def handle_starttag(\n 3164              self, tag: str, attrs: list[tuple[str, str | None]]\n 3165          ) -> None:\n 3166              self.active = tag\n 3167              if tag == \"th\":\n 3168                  self.is_last_row_header = True\n 3169              for key, value in attrs:\n 3170                  if key == \"colspan\":\n 3171                      self.colspan = int(value)  # type: ignore[arg-type]\n 3172  \n 3173          def handle_endtag(self, tag: str) -> None:\n 3174              if tag in [\"th\", \"td\"]:\n 3175                  stripped_content = self.last_content.strip()\n 3176                  self.last_row.append(stripped_conten"
+  },
+  {
+   "t": 609.47,
+   "kind": "tool",
+   "step": 5,
+   "tool": "read_file",
+   "args": {
+    "path": "src/prettytable/prettytable.py",
+    "start": 3180,
+    "end": 3220
+   },
+   "thought": ""
+  },
+  {
+   "t": 609.51,
+   "kind": "result",
+   "step": 5,
+   "tool": "read_file",
+   "ok": true,
+   "text": "src/prettytable/prettytable.py, lines 3180 to 3220 of 3352\n 3180                      self.colspan = 0\n 3181  \n 3182              if tag == \"tr\":\n 3183                  self.rows.append((self.last_row, self.is_last_row_header))\n 3184                  self.max_row_width = max(self.max_row_width, len(self.last_row))\n 3185                  self.last_row = []\n 3186                  self.is_last_row_header = False\n 3187              if tag == \"table\":\n 3188                  table = self.generate_table(self.rows)\n 3189                  self.tables.append(table)\n 3190                  self.rows = []\n 3191              self.last_content = \" \"\n 3192              self.active = None\n 3193  \n 3194          def handle_data(self, data: str) -> None:\n 3195              self.last_content += data\n 3196  \n 3197          def generate_table(self, rows: list[tuple[list[str], bool]]) -> PrettyTable:\n 3198              \"\"\"\n 3199              Generates from a list of rows a PrettyTable object.\n 3200              \"\"\"\n 3201              table = PrettyTable(**self.kwargs)\n 3202              for row in self.rows:\n 3203                  if len(row[0]) < self.max_row_width:\n 3204                      appends = self.max_row_width - len(row[0])\n 3205                      for i in range(1, appends):\n 3206                          row[0].append(\"-\")\n 3207  \n 3208                  if row[1]:\n 3209                      self.make_fields_unique(row[0])\n 3210                      table.field_names = row[0]\n 3211                  else:\n 3212                      table.add_row(row[0])\n 3213              return tab"
+  },
+  {
+   "t": 794.05,
+   "kind": "tool",
+   "step": 6,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom prettytable import from_html_one\n\n\ndef test_from_html_ragged_rows_pads_missing_cells():\n    # Header has two columns, data row has only one cell\n    html = \"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\"\n    table = from_html_one(html)\n    # The table should have two field names\n    assert table.field_names == [\"a\", \"b\"], \"Header should contain two fields\"\n    # There should be exactly one data row\n    assert len(table._rows) == 1, \"There should be a single data row\"\n    # The row should have been padded to match the header width\n    assert len(table._rows[0]) == 2, \"Row was not padded to the header width\"\n    # The first cell should contain the original  …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 794.78,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)\ntest_goldseam_repro.py:8: in test_from_html_ragged_rows_pads_missing_cells\n    table = from_html_one(html)\n            ^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3260: in from_html_one\n    tables = from_html(html_code, **kwargs)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3250: in from_html\n    parser.feed(html_code)\n/usr/local/lib/python3.13/html/parser.py:169: in feed\n    self.goahead(0)\n/usr/local/lib/python3.13/html/parser.py:253: in goahead\n    k = self.parse_endtag(i)\n        ^^^^^^^^^^^^^^^^^^^^\n/usr/local/lib/python3.13/html/parser.py:511: in parse_endtag\n    self.handle_endtag(tag)\n../../repo/src/prettytable/prettytable.py:3188: in handle_endtag\n    table = self.generate_table(self.rows)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n../../repo/src/prettytable/prettytable.py:3212: in generate_table\n    table.add_row(row[0])\n../../repo/src/prettytable/prettytable.py:1864: in add_row\n    raise ValueError(msg)\nE   ValueError: Row has incorrect number of values, (actual) 1!=2 (expected)",
+   "code": "import pytest\nfrom prettytable import from_html_one\n\n\ndef test_from_html_ragged_rows_pads_missing_cells():\n    # Header has two columns, data row has only one cell\n    html = \"<table><tr><th>a</th><th>b</th></tr><tr><td>1</td></tr></table>\"\n    table = from_html_one(html)\n    # The table should have two field names\n    assert table.field_names == [\"a\", \"b\"], \"Header should contain two fields\"\n    # There should be exactly one data row\n    assert len(table._rows) == 1, \"There should be a single data row\"\n    # The row should have been padded to match the header width\n    assert len(table._rows[0]) == 2, \"Row was not padded to the header width\"\n    # The first cell should contain the original data, the second should be empty\n    assert table._rows[0][0] == \"1\", \"First cell should contain the data\"\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\n"
+  },
+  {
+   "t": 948.09,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 948.13,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 948.13,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 949.61,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "AssertionError: assert ['1', '-'] == ['1', '']\n  \n  At index 1 diff: '-' != ''\n  Use -v to get more diff\ntest_goldseam_repro.py:22: in test_from_html_ragged_row_is_padded\n    assert table._rows[0] == ['1', '']\nE   AssertionError: assert ['1', '-'] == ['1', '']\nE     \nE     At index 1 diff: '-' != ''\nE     Use -v to get more diff"
+  },
+  {
+   "t": 949.98,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: Second cell should be padded with an empty string\nassert '-' == ''\n  \n  + -\ntest_goldseam_repro.py:17: in test_from_html_ragged_rows_pads_missing_cells\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\nE   AssertionError: Second cell should be padded with an empty string\nE   assert '-' == ''\nE     \nE     + -"
+  },
+  {
+   "t": 950.56,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 336
+  },
+  {
+   "t": 950.56,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 952.06,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 952.42,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 952.99,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 336
+  },
+  {
+   "t": 952.99,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 954.47,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "AssertionError: assert ['1', '-'] == ['1', '']\n  \n  At index 1 diff: '-' != ''\n  Use -v to get more diff\ntest_goldseam_repro.py:22: in test_from_html_ragged_row_is_padded\n    assert table._rows[0] == ['1', '']\nE   AssertionError: assert ['1', '-'] == ['1', '']\nE     \nE     At index 1 diff: '-' != ''\nE     Use -v to get more diff"
+  },
+  {
+   "t": 954.85,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "AssertionError: Second cell should be padded with an empty string\nassert '-' == ''\n  \n  + -\ntest_goldseam_repro.py:17: in test_from_html_ragged_rows_pads_missing_cells\n    assert table._rows[0][1] == \"\", \"Second cell should be padded with an empty string\"\nE   AssertionError: Second cell should be padded with an empty string\nE   assert '-' == ''\nE     \nE     + -"
+  },
+  {
+   "t": 955.42,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 336
+  },
+  {
+   "t": 955.42,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 956.95,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 957.31,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 957.89,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 336
+  },
+  {
+   "t": 957.9,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "fails",
+   "reason": "2 of the 2 separate tests of the bug still fail with the fix applied."
+  },
+  {
+   "t": 957.9,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 336 of the project's tests."
+  },
+  {
+   "t": 957.9,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "fails",
+   "reason": "2 of the 2 separate tests of the bug still fail with the fix applied."
+  },
+  {
+   "t": 957.9,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 336 of the project's tests."
+  }
+ ],
+ "case": "prettytable-474",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": false,
+   "claimed": true
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-3": {
+   "right": false,
+   "claimed": true
+  }
+ }
+}

@@ -19,6 +19,9 @@ class Provider:
     base_url: str
     key_env: str | None
     default_model: str
+    context_tokens: int = 20_000
+    reply_tokens: int = 4096
+    per_minute: int = 0  # requests; 0 means no limit worth pacing for
 
 
 PROVIDERS = {
@@ -28,9 +31,20 @@ PROVIDERS = {
         "GEMINI_API_KEY",
         "gemini-flash-latest",
     ),
-    "groq": Provider("https://api.groq.com/openai/v1", "GROQ_API_KEY", "openai/gpt-oss-120b"),
+    "groq": Provider(
+        "https://api.groq.com/openai/v1",
+        "GROQ_API_KEY",
+        "openai/gpt-oss-120b",
+        # The free plan allows 8,000 tokens a minute, and one request may not ask for more than that.
+        context_tokens=4500,
+        reply_tokens=2000,
+        per_minute=10,
+    ),
     "openrouter": Provider("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "openrouter/free"),
 }
+
+
+LONGEST_WAIT = 90  # seconds; a longer one means a daily limit
 
 
 class LLMError(RuntimeError):
@@ -63,6 +77,11 @@ class LLM:
     tokens_in: int = 0
     tokens_out: int = 0
     calls: int = 0
+    tokens_cached: int = 0
+    waited: float = 0  # seconds spent holding back for a provider's limits
+    thinking: float = 0  # seconds spent waiting for answers
+    _sent: list[float] = field(default_factory=list, repr=False)
+    _left: tuple[float, float, float] | None = field(default=None, repr=False)  # tokens left, limit, when
     _client: httpx.Client | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
@@ -77,6 +96,20 @@ class LLM:
                 raise LLMError(f"{spec.key_env} is not set, so {self.provider} cannot be used.")
             headers["Authorization"] = f"Bearer {key}"
         self._client = self._client or httpx.Client(base_url=spec.base_url, headers=headers, timeout=self.timeout)
+
+    @property
+    def spec(self) -> Provider:
+        return PROVIDERS[self.provider]
+
+    def usage(self) -> dict:
+        return {
+            "tokens_in": self.tokens_in,
+            "tokens_out": self.tokens_out,
+            "tokens_cached": self.tokens_cached,
+            "calls": self.calls,
+            "waited": round(self.waited, 1),
+            "thinking": round(self.thinking, 1),
+        }
 
     def chat(self, messages: list[dict], tools: list[dict] | None = None, max_tokens: int = 4096) -> Reply:
         body: dict = {"model": self.model, "messages": messages, "max_tokens": max_tokens}
@@ -98,11 +131,14 @@ class LLM:
         self.calls += 1
         self.tokens_in += reply.tokens_in
         self.tokens_out += reply.tokens_out
+        self.tokens_cached += (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
         return reply
 
     def _post(self, body: dict) -> dict:
         last = "no attempt made"
         for attempt in range(self.max_retries):
+            self._pace(body)
+            began = time.monotonic()
             try:
                 res = self._client.post("/chat/completions", json=body)
             except httpx.HTTPError as exc:
@@ -110,18 +146,50 @@ class LLM:
                 if isinstance(exc, httpx.TimeoutException) and attempt:
                     break  # a model this slow will not speed up
             else:
+                self._note(res)
                 if res.status_code == 200:
+                    self.thinking += time.monotonic() - began
                     return res.json()
                 last = f"HTTP {res.status_code}: {res.text[:300]}"
                 if res.status_code not in (408, 429) and res.status_code < 500:
                     break
                 wait = res.headers.get("retry-after", "")
                 if wait.replace(".", "", 1).isdigit() and attempt < self.max_retries - 1:
-                    time.sleep(min(float(wait), 60))
+                    if float(wait) > LONGEST_WAIT:
+                        raise LLMError(
+                            f"{self.provider}'s limit is used up for another {float(wait) / 60:.0f} minutes."
+                        )
+                    self._hold(float(wait))
                     continue
             if attempt < self.max_retries - 1:
-                time.sleep(min(2**attempt, 20))
+                self._hold(min(2**attempt, 20))
         raise LLMError(last)
+
+    def _hold(self, seconds: float) -> None:
+        self.waited += seconds
+        time.sleep(seconds)
+
+    def _pace(self, body: dict) -> None:
+        """Waits for room under the provider's limits, which is quicker than being refused."""
+        now, most = time.monotonic(), self.spec.per_minute
+        self._sent = [t for t in self._sent if now - t < 60]
+        wait = 60 - (now - self._sent[-most]) if most and len(self._sent) >= most else 0
+        if self._left:
+            left, limit, seen = self._left
+            need = min(len(json.dumps(body)) / 4 + body["max_tokens"], limit)
+            wait = max(wait, (need - left) / (limit / 60) - (now - seen))
+        if wait > 0:
+            self._hold(min(wait, 60))
+        self._sent.append(time.monotonic())
+
+    def _note(self, res: httpx.Response) -> None:
+        try:
+            left = float(res.headers["x-ratelimit-remaining-tokens"])
+            limit = float(res.headers["x-ratelimit-limit-tokens"])
+        except (KeyError, ValueError):
+            return
+        if limit > 0:
+            self._left = (left, limit, time.monotonic())
 
 
 def _parse_call(raw: dict) -> ToolCall:

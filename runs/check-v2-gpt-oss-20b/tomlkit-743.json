@@ -1,0 +1,543 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "python-poetry/tomlkit",
+  "number": 743,
+  "title": "Parser accepts Unicode whitespace (VT, FF, NEL, NBSP, U+2028/2029) after numbers",
+  "body": "Found by differential fuzzing tomlkit 0.15.3 against tomli 2.5.0 and pytomlpp 1.1.0 (toml++). Same class as #727.\n\n`tomlkit.parse()` accepts a number followed directly by a character that is not TOML whitespace. tomli and toml++ reject all of these.\n\n```python\nimport tomlkit\nfor s in [\"a=1\\x0b\\n\", \"a=1.5\\x0c\\n\", \"a=0x1\\x0b\\n\", \"a=1\\x85\\n\", \"a=1\\xa0\\n\", \"a=1 \", \"a=1 \"]:\n    print(repr(s), tomlkit.parse(s).unwrap())   # all give {'a': ...}, no error\n```\n\nOutside numbers it is rejected (`a=true\\x0b`, `a=\"x\"\\x0b`, `a=[1]\\x0b` all raise `UnexpectedCharError`), so the number path looks like it strips with `str.strip()`, which removes all Unicode whitespace, rather than only space and tab. TOML only allows space (U+0020) and tab (U+0009) as whitespace, and newline (LF or CRLF).\n\nRound-trip keeps the junk (`parse(\"a=1\\x0b\\nb=2\\n\").as_string()` returns the same text), so a file that every other parser refuses is re-emitted as if valid. Mid-file also works: `a=1\\x0b\\nb=2\\n` gives `{'a': 1, 'b': 2}`.\n\nExpected: `UnexpectedCharError` or `InvalidNumberError`, as for `a=1\\x1f`.\n\nMade by SLIME\n",
+  "url": "https://github.com/python-poetry/tomlkit/issues/743",
+  "base": "cb65540be3e66635ed3b400cb49d9a866e49222e",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T20:38:28+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNWANTED_CHARS = [\n    \"\\x0b\",  # VT\n    \"\\x0c\",  # FF\n    \"\\x85\",  # NEL\n    \"\\xa0\",  # NBSP\n    \"\\u2028\",  # Line Separator\n    \"\\u2029\",  # Paragraph Separator\n]\n\n# Build test cases for integer, float, hex, etc.\nTEST_STRINGS = [\n    f\"a=1{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=1.5{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=0x1{c}\\n\" for c in UNWANTED_CHARS\n]\n\n@pytest.mark.parametrize(\"s\", TEST_STRINGS)\ndef test_parse_number_with_unwanted_whitespace_fails(s):\n    \"\"\"tomlkit.parse should reject numbers followed by Unicode whitespace.\"\"\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n",
+   "evidence": "Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)\ntest_goldseam_repro.py:27: in test_parse_number_with_unwanted_whitespace_fails\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\nE   Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)",
+   "steps": 2,
+   "seconds": 475.7,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Strings that contain a number followed by Unicode whitespace characters\n# These should raise UnexpectedCharError or InvalidNumberError during parsing\nUNICODE_WHITESPACE_NUMBERS = [\n    \"a=1\\x0b\\n\",          # VT\n    \"a=1.5\\x0c\\n\",        # FF\n    \"a=0x1\\x0b\\n\",        # hex + VT\n    \"a=1\\x85\\n\",          # NEL\n    \"a=1\\xa0\\n\",          # NBSP\n    \"a=1\\u2028\",           # line separator (U+2028)\n    \"a=1\\u2029\",           # paragraph separator (U+2029)\n]\n\n@pytest.mark.parametrize(\"s\", UNICODE_WHITESPACE_NUMBERS)\ndef test_number_with_unicode_whitespace_fails(s):\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n\n# Also test that a number followed by Unicode whitespace in the middle of a file\n# causes an error as well\n\ndef test_number_with_unicode_whitespace_midfile_fails():\n    s = \"a=1\\x0b\\nb=2\\n\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n",
+   "evidence": "Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)\ntest_goldseam_repro.py:19: in test_number_with_unicode_whitespace_fails\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\nE   Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)",
+   "steps": 2,
+   "seconds": 292.7,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 829 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNWANTED_CHARS = [\n    \"\\x0b\",  # VT\n    \"\\x0c\",  # FF\n    \"\\x85\",  # NEL\n    \"\\xa0\",  # NBSP\n    \"\\u2028\",  # Line Separator\n    \"\\u2029\",  # Paragraph Separator\n]\n\n# Build test cases for integer, float, hex, etc.\nTEST_STRINGS = [\n    f\"a=1{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=1.5{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=0x1{c}\\n\" for c in UNWANTED_CHARS\n]\n\n@pytest.mark.parametrize(\"s\", TEST_STRINGS)\ndef test_parse_number_with_unwanted_whitespace_fails(s):\n    \"\"\"tomlkit.parse should reject numbers followed by Unicode whitespace.\"\"\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)\ntest_goldseam_repro.py:27: in test_parse_number_with_unwanted_whitespace_fails\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\nE   Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)",
+     "after": "",
+     "cases": {
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\xa0\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\xa0\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\xa0\\n]": true
+     },
+     "gained": [
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0c\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0c\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0c\\n]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Strings that contain a number followed by Unicode whitespace characters\n# These should raise UnexpectedCharError or InvalidNumberError during parsing\nUNICODE_WHITESPACE_NUMBERS = [\n    \"a=1\\x0b\\n\",          # VT\n    \"a=1.5\\x0c\\n\",        # FF\n    \"a=0x1\\x0b\\n\",        # hex + VT\n    \"a=1\\x85\\n\",          # NEL\n    \"a=1\\xa0\\n\",          # NBSP\n    \"a=1\\u2028\",           # line separator (U+2028)\n    \"a=1\\u2029\",           # paragraph separator (U+2029)\n]\n\n@pytest.mark.parametrize(\"s\", UNICODE_WHITESPACE_NUMBERS)\ndef test_number_with_unicode_whitespace_fails(s):\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n\n# Also test that a number followed by Unicode whitespace in the middle of a file\n# causes an error as well\n\ndef test_number_with_unicode_whitespace_midfile_fails():\n    s = \"a=1\\x0b\\nb=2\\n\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)\ntest_goldseam_repro.py:19: in test_number_with_unicode_whitespace_fails\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\nE   Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)",
+     "after": "",
+     "cases": {
+      "test_number_with_unicode_whitespace_fails[a=0x1\\x0b\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1.5\\x0c\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\u2028]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\u2029]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\x0b\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\x85\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\xa0\\n]": true,
+      "test_number_with_unicode_whitespace_midfile_fails": true
+     },
+     "gained": [
+      "test_number_with_unicode_whitespace_fails[a=0x1\\x0b\\n]",
+      "test_number_with_unicode_whitespace_fails[a=1.5\\x0c\\n]",
+      "test_number_with_unicode_whitespace_fails[a=1\\x0b\\n]",
+      "test_number_with_unicode_whitespace_midfile_fails"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-2": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 829 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNWANTED_CHARS = [\n    \"\\x0b\",  # VT\n    \"\\x0c\",  # FF\n    \"\\x85\",  # NEL\n    \"\\xa0\",  # NBSP\n    \"\\u2028\",  # Line Separator\n    \"\\u2029\",  # Paragraph Separator\n]\n\n# Build test cases for integer, float, hex, etc.\nTEST_STRINGS = [\n    f\"a=1{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=1.5{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=0x1{c}\\n\" for c in UNWANTED_CHARS\n]\n\n@pytest.mark.parametrize(\"s\", TEST_STRINGS)\ndef test_parse_number_with_unwanted_whitespace_fails(s):\n    \"\"\"tomlkit.parse should reject numbers followed by Unicode whitespace.\"\"\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)\ntest_goldseam_repro.py:27: in test_parse_number_with_unwanted_whitespace_fails\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\nE   Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)",
+     "after": "",
+     "cases": {
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\xa0\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\xa0\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\xa0\\n]": true
+     },
+     "gained": [
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0c\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0c\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0c\\n]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Strings that contain a number followed by Unicode whitespace characters\n# These should raise UnexpectedCharError or InvalidNumberError during parsing\nUNICODE_WHITESPACE_NUMBERS = [\n    \"a=1\\x0b\\n\",          # VT\n    \"a=1.5\\x0c\\n\",        # FF\n    \"a=0x1\\x0b\\n\",        # hex + VT\n    \"a=1\\x85\\n\",          # NEL\n    \"a=1\\xa0\\n\",          # NBSP\n    \"a=1\\u2028\",           # line separator (U+2028)\n    \"a=1\\u2029\",           # paragraph separator (U+2029)\n]\n\n@pytest.mark.parametrize(\"s\", UNICODE_WHITESPACE_NUMBERS)\ndef test_number_with_unicode_whitespace_fails(s):\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n\n# Also test that a number followed by Unicode whitespace in the middle of a file\n# causes an error as well\n\ndef test_number_with_unicode_whitespace_midfile_fails():\n    s = \"a=1\\x0b\\nb=2\\n\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)\ntest_goldseam_repro.py:19: in test_number_with_unicode_whitespace_fails\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\nE   Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)",
+     "after": "",
+     "cases": {
+      "test_number_with_unicode_whitespace_fails[a=0x1\\x0b\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1.5\\x0c\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\u2028]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\u2029]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\x0b\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\x85\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\xa0\\n]": true,
+      "test_number_with_unicode_whitespace_midfile_fails": true
+     },
+     "gained": [
+      "test_number_with_unicode_whitespace_fails[a=0x1\\x0b\\n]",
+      "test_number_with_unicode_whitespace_fails[a=1.5\\x0c\\n]",
+      "test_number_with_unicode_whitespace_fails[a=1\\x0b\\n]",
+      "test_number_with_unicode_whitespace_midfile_fails"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-3": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 829 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNWANTED_CHARS = [\n    \"\\x0b\",  # VT\n    \"\\x0c\",  # FF\n    \"\\x85\",  # NEL\n    \"\\xa0\",  # NBSP\n    \"\\u2028\",  # Line Separator\n    \"\\u2029\",  # Paragraph Separator\n]\n\n# Build test cases for integer, float, hex, etc.\nTEST_STRINGS = [\n    f\"a=1{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=1.5{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=0x1{c}\\n\" for c in UNWANTED_CHARS\n]\n\n@pytest.mark.parametrize(\"s\", TEST_STRINGS)\ndef test_parse_number_with_unwanted_whitespace_fails(s):\n    \"\"\"tomlkit.parse should reject numbers followed by Unicode whitespace.\"\"\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)\ntest_goldseam_repro.py:27: in test_parse_number_with_unwanted_whitespace_fails\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\nE   Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)",
+     "after": "",
+     "cases": {
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\xa0\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\xa0\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\u2028\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\u2029\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0b\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0c\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x85\\n]": true,
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\xa0\\n]": true
+     },
+     "gained": [
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=0x1\\x0c\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1.5\\x0c\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0b\\n]",
+      "test_parse_number_with_unwanted_whitespace_fails[a=1\\x0c\\n]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Strings that contain a number followed by Unicode whitespace characters\n# These should raise UnexpectedCharError or InvalidNumberError during parsing\nUNICODE_WHITESPACE_NUMBERS = [\n    \"a=1\\x0b\\n\",          # VT\n    \"a=1.5\\x0c\\n\",        # FF\n    \"a=0x1\\x0b\\n\",        # hex + VT\n    \"a=1\\x85\\n\",          # NEL\n    \"a=1\\xa0\\n\",          # NBSP\n    \"a=1\\u2028\",           # line separator (U+2028)\n    \"a=1\\u2029\",           # paragraph separator (U+2029)\n]\n\n@pytest.mark.parametrize(\"s\", UNICODE_WHITESPACE_NUMBERS)\ndef test_number_with_unicode_whitespace_fails(s):\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n\n# Also test that a number followed by Unicode whitespace in the middle of a file\n# causes an error as well\n\ndef test_number_with_unicode_whitespace_midfile_fails():\n    s = \"a=1\\x0b\\nb=2\\n\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)\ntest_goldseam_repro.py:19: in test_number_with_unicode_whitespace_fails\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\nE   Failed: DID NOT RAISE (<class 'tomlkit.exceptions.UnexpectedCharError'>, <class 'tomlkit.exceptions.InvalidNumberError'>)",
+     "after": "",
+     "cases": {
+      "test_number_with_unicode_whitespace_fails[a=0x1\\x0b\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1.5\\x0c\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\u2028]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\u2029]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\x0b\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\x85\\n]": true,
+      "test_number_with_unicode_whitespace_fails[a=1\\xa0\\n]": true,
+      "test_number_with_unicode_whitespace_midfile_fails": true
+     },
+     "gained": [
+      "test_number_with_unicode_whitespace_fails[a=0x1\\x0b\\n]",
+      "test_number_with_unicode_whitespace_fails[a=1.5\\x0c\\n]",
+      "test_number_with_unicode_whitespace_fails[a=1\\x0b\\n]",
+      "test_number_with_unicode_whitespace_midfile_fails"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 786.0,
+ "steps": 4,
+ "baseline_passed": 829,
+ "usage": {
+  "tokens_in": 9460,
+  "tokens_out": 3251,
+  "tokens_cached": 4191,
+  "calls": 4,
+  "waited": 0,
+  "thinking": 761.8
+ },
+ "patches": {
+  "maintainers": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex e44f62f..c4134e4 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -780,8 +780,10 @@ class Parser:\n         if \"_\" in clean:\n             return None\n \n-        # int() and float() accept any Unicode decimal digit, TOML only ASCII digits.\n-        if not clean.isascii():\n+        # int() and float() accept any Unicode decimal digit and strip whitespace\n+        # (including ASCII \\x0b / \\x0c); TOML allows only ASCII digits with no\n+        # whitespace inside a numeric token.\n+        if not clean.isascii() or clean.strip() != clean:\n             return None\n \n         # Special float values must be lowercase in the original token.\n",
+  "attempt-2": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex e44f62f..d41bc65 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -750,6 +750,12 @@ class Parser:\n             sign = raw[0]\n             raw = raw[1:]\n \n+        # Reject numbers with non-ASCII whitespace characters.\n+        # TOML allows only space (U+0020) and tab (U+0009) as whitespace.\n+        for c in raw:\n+            if c.isspace() and c not in \" \\t\":\n+                raise self.parse_error(InvalidNumberError)\n+\n         if len(raw) > 1 and (\n             (\n                 raw.startswith(\"0\")\n",
+  "attempt-3": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex e44f62f..7369f74 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -65,7 +65,7 @@ _NL = frozenset(\"\\n\\r\")\n _WS = _SPACES | _NL\n _KV = frozenset(\"= \\t\")\n _BARE_KEY_OR_SPACE = frozenset(string.ascii_letters + string.digits + \"-_ \\t\")\n-_NUM_STOP = frozenset(\" \\t\\n\\r#,]}\")\n+_NUM_STOP = frozenset(\" \\t\\n\\r#\\x0b\\x0c\\x85\\xa0\\u2028\\u2029,]}\")\n _DATE_TAIL_STOP = frozenset(\"\\t\\n\\r#,]}\")\n # Control chars invalid inside a single-line string (DEL + everything <= 0x1F\n # except tab) — exactly the set that raises InvalidControlChar in the per-char\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "python-poetry/tomlkit",
+   "number": 743,
+   "title": "Parser accepts Unicode whitespace (VT, FF, NEL, NBSP, U+2028/2029) after numbers",
+   "body": "Found by differential fuzzing tomlkit 0.15.3 against tomli 2.5.0 and pytomlpp 1.1.0 (toml++). Same class as #727.\n\n`tomlkit.parse()` accepts a number followed directly by a character that is not TOML whitespace. tomli and toml++ reject all of these.\n\n```python\nimport tomlkit\nfor s in [\"a=1\\x0b\\n\", \"a=1.5\\x0c\\n\", \"a=0x1\\x0b\\n\", \"a=1\\x85\\n\", \"a=1\\xa0\\n\", \"a=1 \", \"a=1 \"]:\n    print(repr(s), tomlkit.parse(s).unwrap())   # all give {'a': ...}, no error\n```\n\nOutside numbers it is rejected (`a=true\\x0b`, `a=\"x\"\\x0b`, `a=[1]\\x0b` all raise `UnexpectedCharError`), so the number path looks like it strips with `str.strip()`, which removes all Unicode whitespace, rather than only space and tab. TOML only allows space (U+0020) and tab (U+0009) as whitespace, and newline (LF or CRLF).\n\nRound-trip keeps the junk (`parse(\"a=1\\x0b\\nb=2\\n\").as_string()` returns the same text), so a file that every other parser refuses is re-emitted as if valid. Mid-file also works: `a=1\\x0b\\nb=2\\n` gives `{'a': 1, 'b': 2}`.\n\nExpected: `UnexpectedCharError` or `InvalidNumberError`, as for `a=1\\x1f`.\n\nMade by SLIME\n",
+   "url": "https://github.com/python-poetry/tomlkit/issues/743",
+   "base": "cb65540be3e66635ed3b400cb49d9a866e49222e",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.68,
+   "kind": "files",
+   "files": [
+    {
+     "path": "tomlkit/items.py",
+     "lines": 2664
+    },
+    {
+     "path": "tomlkit/container.py",
+     "lines": 1378
+    },
+    {
+     "path": "tomlkit/parser.py",
+     "lines": 1319
+    },
+    {
+     "path": "tomlkit/api.py",
+     "lines": 384
+    },
+    {
+     "path": "tomlkit/source.py",
+     "lines": 245
+    },
+    {
+     "path": "tomlkit/exceptions.py",
+     "lines": 234
+    },
+    {
+     "path": "tomlkit/_utils.py",
+     "lines": 174
+    },
+    {
+     "path": "tomlkit/_types.py",
+     "lines": 72
+    },
+    {
+     "path": "tomlkit/__init__.py",
+     "lines": 59
+    },
+    {
+     "path": "tomlkit/toml_file.py",
+     "lines": 59
+    },
+    {
+     "path": "tomlkit/_compat.py",
+     "lines": 20
+    },
+    {
+     "path": "tomlkit/toml_document.py",
+     "lines": 7
+    }
+   ]
+  },
+  {
+   "t": 4.78,
+   "kind": "sealed"
+  },
+  {
+   "t": 7.35,
+   "kind": "baseline",
+   "passed": 829,
+   "failed": 1
+  },
+  {
+   "t": 7.45,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 8.36,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 314.42,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNWANTED_CHARS = [\n    \"\\x0b\",  # VT\n    \"\\x0c\",  # FF\n    \"\\x85\",  # NEL\n    \"\\xa0\",  # NBSP\n    \"\\u2028\",  # Line Separator\n    \"\\u2029\",  # Paragraph Separator\n]\n\n# Build test cases for integer, float, hex, etc.\nTEST_STRINGS = [\n    f\"a=1{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=1.5{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=0x1{c}\\n\" for c in UNWANTED_CHARS\n]\n\n@pytest.mark.parametrize(\"s\", TEST_STRINGS)\ndef test_parse_number_with_unwanted_whitespace_fails(s):\n    \"\"\"tomlkit.parse should reject numbers followed by Unicode whitespace. …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 316.28,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:27: in test_parse_number_with_unwanted_whitespace_fails\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNWANTED_CHARS = [\n    \"\\x0b\",  # VT\n    \"\\x0c\",  # FF\n    \"\\x85\",  # NEL\n    \"\\xa0\",  # NBSP\n    \"\\u2028\",  # Line Separator\n    \"\\u2029\",  # Paragraph Separator\n]\n\n# Build test cases for integer, float, hex, etc.\nTEST_STRINGS = [\n    f\"a=1{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=1.5{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=0x1{c}\\n\" for c in UNWANTED_CHARS\n]\n\n@pytest.mark.parametrize(\"s\", TEST_STRINGS)\ndef test_parse_number_with_unwanted_whitespace_fails(s):\n    \"\"\"tomlkit.parse should reject numbers followed by Unicode whitespace.\"\"\"\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(s)\n"
+  },
+  {
+   "t": 483.14,
+   "kind": "review",
+   "changed": true,
+   "reason": "The test fails on the unfixed code.",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNWANTED_CHARS = [\n    \"\\x0b\",  # VT\n    \"\\x0c\",  # FF\n    \"\\x85\",  # NEL\n    \"\\xa0\",  # NBSP\n    \"\\u2028\",  # Line Separator\n    \"\\u2029\",  # Paragraph Separator\n]\n\n# Build test cases for integer, float, hex, etc.\nTEST_STRINGS = [\n    f\"a=1{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=1.5{c}\\n\" for c in UNWANTED_CHARS\n] + [\n    f\"a=0x1{c}\\n\" for c in UNWANTED_CHARS\n]\n\n@pytest.mark.parametrize(\"s\", TEST_STRINGS)\ndef test_parse_number_with_unwanted_whitespace_fails(s):\n    \"\"\"tomlkit.parse should reject numbers followed by Unicode whitespace.\"\"\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n"
+  },
+  {
+   "t": 483.19,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 483.29,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 484.19,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 641.76,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Strings that contain a number followed by Unicode whitespace characters\n# These should raise UnexpectedCharError during parsing\nUNICODE_WHITESPACE_NUMBERS = [\n    \"a=1\\x0b\\n\",          # VT\n    \"a=1.5\\x0c\\n\",        # FF\n    \"a=0x1\\x0b\\n\",        # hex + VT\n    \"a=1\\x85\\n\",          # NEL\n    \"a=1\\xa0\\n\",          # NBSP\n    \"a=1\\u2028\",           # line separator (U+2028)\n    \"a=1\\u2029\",           # paragraph separator (U+2029)\n]\n\n@pytest.mark.parametrize(\"s\", UNICODE_WHITESPACE_NUMBERS)\ndef test_number_with_unicode_whitespace_fails(s):\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(s)\n\n# …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 642.84,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:19: in test_number_with_unicode_whitespace_fails\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Strings that contain a number followed by Unicode whitespace characters\n# These should raise UnexpectedCharError during parsing\nUNICODE_WHITESPACE_NUMBERS = [\n    \"a=1\\x0b\\n\",          # VT\n    \"a=1.5\\x0c\\n\",        # FF\n    \"a=0x1\\x0b\\n\",        # hex + VT\n    \"a=1\\x85\\n\",          # NEL\n    \"a=1\\xa0\\n\",          # NBSP\n    \"a=1\\u2028\",           # line separator (U+2028)\n    \"a=1\\u2029\",           # paragraph separator (U+2029)\n]\n\n@pytest.mark.parametrize(\"s\", UNICODE_WHITESPACE_NUMBERS)\ndef test_number_with_unicode_whitespace_fails(s):\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(s)\n\n# Also test that a number followed by Unicode whitespace in the middle of a file\n# causes an error as well\n\ndef test_number_with_unicode_whitespace_midfile_fails():\n    s = \"a=1\\x0b\\nb=2\\n\"\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(s)\n"
+  },
+  {
+   "t": 775.9,
+   "kind": "review",
+   "changed": true,
+   "reason": "The test fails on the unfixed code.",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError, InvalidNumberError\n\n# Strings that contain a number followed by Unicode whitespace characters\n# These should raise UnexpectedCharError or InvalidNumberError during parsing\nUNICODE_WHITESPACE_NUMBERS = [\n    \"a=1\\x0b\\n\",          # VT\n    \"a=1.5\\x0c\\n\",        # FF\n    \"a=0x1\\x0b\\n\",        # hex + VT\n    \"a=1\\x85\\n\",          # NEL\n    \"a=1\\xa0\\n\",          # NBSP\n    \"a=1\\u2028\",           # line separator (U+2028)\n    \"a=1\\u2029\",           # paragraph separator (U+2029)\n]\n\n@pytest.mark.parametrize(\"s\", UNICODE_WHITESPACE_NUMBERS)\ndef test_number_with_unicode_whitespace_fails(s):\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n\n# Also test that a number followed by Unicode whitespace in the middle of a file\n# causes an error as well\n\ndef test_number_with_unicode_whitespace_midfile_fails():\n    s = \"a=1\\x0b\\nb=2\\n\"\n    with pytest.raises((UnexpectedCharError, InvalidNumberError)):\n        tomlkit.parse(s)\n"
+  },
+  {
+   "t": 775.94,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 775.94,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 777.64,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 778.08,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 779.28,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 829
+  },
+  {
+   "t": 779.28,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 781.0,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 781.44,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 782.65,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 829
+  },
+  {
+   "t": 782.65,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 784.34,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 784.79,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 786.03,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 829
+  },
+  {
+   "t": 786.03,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 829 of the project's tests."
+  },
+  {
+   "t": 786.03,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 829 of the project's tests."
+  },
+  {
+   "t": 786.03,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 829 of the project's tests."
+  }
+ ],
+ "case": "tomlkit-743",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-3": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

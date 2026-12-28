@@ -11,6 +11,11 @@ on:
         type: choice
         options: [gpt-oss-20b, qwen3-coder-30b]
         default: gpt-oss-20b
+      mode:
+        description: Fix the bugs, or check the fixes already recorded in runs/gpt-oss-20b
+        type: choice
+        options: [fix, check]
+        default: fix
 permissions:
   contents: read
 jobs:
@@ -37,6 +42,7 @@ jobs:
     env:
       CASE: ${{ matrix.case }}
       MODEL: ${{ inputs.model }}
+      MODE: ${{ inputs.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -53,12 +59,17 @@ jobs:
       - name: Run the agent
         env:
           GOLDSEAM_LLM_TIMEOUT: "2400"
-        run: uv run goldseam --model "$MODEL" --sandbox docker --minutes 75 bench "$CASE" --out "runs/$MODEL"
+        run: |
+          if [ "$MODE" = check ]; then
+            uv run goldseam --model "$MODEL" --sandbox docker --minutes 45 bench "$CASE" --check runs/gpt-oss-20b --out "out/check-$MODEL"
+          else
+            uv run goldseam --model "$MODEL" --sandbox docker --minutes 75 bench "$CASE" --out "out/$MODEL"
+          fi
       - if: always()
         run: docker logs llm 2>&1 | grep -E "eval time|error" | tail -20; free -g
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: run-${{ inputs.model }}-${{ matrix.case }}
-          path: runs/
+          name: ${{ inputs.mode }}-${{ inputs.model }}-${{ matrix.case }}
+          path: out/
           retention-days: 30

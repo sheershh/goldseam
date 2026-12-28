@@ -1,0 +1,552 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "python-poetry/tomlkit",
+  "number": 743,
+  "title": "Parser accepts Unicode whitespace (VT, FF, NEL, NBSP, U+2028/2029) after numbers",
+  "body": "Found by differential fuzzing tomlkit 0.15.3 against tomli 2.5.0 and pytomlpp 1.1.0 (toml++). Same class as #727.\n\n`tomlkit.parse()` accepts a number followed directly by a character that is not TOML whitespace. tomli and toml++ reject all of these.\n\n```python\nimport tomlkit\nfor s in [\"a=1\\x0b\\n\", \"a=1.5\\x0c\\n\", \"a=0x1\\x0b\\n\", \"a=1\\x85\\n\", \"a=1\\xa0\\n\", \"a=1 \", \"a=1 \"]:\n    print(repr(s), tomlkit.parse(s).unwrap())   # all give {'a': ...}, no error\n```\n\nOutside numbers it is rejected (`a=true\\x0b`, `a=\"x\"\\x0b`, `a=[1]\\x0b` all raise `UnexpectedCharError`), so the number path looks like it strips with `str.strip()`, which removes all Unicode whitespace, rather than only space and tab. TOML only allows space (U+0020) and tab (U+0009) as whitespace, and newline (LF or CRLF).\n\nRound-trip keeps the junk (`parse(\"a=1\\x0b\\nb=2\\n\").as_string()` returns the same text), so a file that every other parser refuses is re-emitted as if valid. Mid-file also works: `a=1\\x0b\\nb=2\\n` gives `{'a': 1, 'b': 2}`.\n\nExpected: `UnexpectedCharError` or `InvalidNumberError`, as for `a=1\\x1f`.\n\nMade by SLIME\n",
+  "url": "https://github.com/python-poetry/tomlkit/issues/743",
+  "base": "cb65540be3e66635ed3b400cb49d9a866e49222e",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T16:52:09+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\n# VT (vertical tab), FF (form feed), NEL (next line), NBSP (no‑break space),\n# U+2028 (line separator) and U+2029 (paragraph separator)\nUNIQUE_WHITESPACES = [\"\\x0b\", \"\\x0c\", \"\\x85\", \"\\xa0\", \"\\u2028\", \"\\u2029\"]\n\n@pytest.mark.parametrize(\"ws\", UNIQUE_WHITESPACES)\ndef test_number_followed_by_unicode_whitespace_raises(ws):\n    # Construct a TOML string where a number is immediately followed by\n    # the unicode whitespace character and then a newline.\n    toml_string = f\"a=1{ws}\\n\"\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(toml_string)\n",
+   "evidence": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:15: in test_number_followed_by_unicode_whitespace_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+   "steps": 3,
+   "seconds": 454.7,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom tomlkit import parse\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNICODE_WHITESPACE = [\n    \"\\x0b\",  # VT (vertical tab)\n    \"\\x0c\",  # FF (form feed)\n    \"\\x85\",  # NEL (next line)\n    \"\\xa0\",  # NBSP (non‑breaking space)\n    \"\\u2028\",  # line separator\n    \"\\u2029\",  # paragraph separator\n]\n\n# Build test cases for integer, float, hex integer\nTEST_SAMPLES = [\n    f\"a=1{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=1.5{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=0x1{w}\\n\" for w in UNICODE_WHITESPACE\n]\n\n@pytest.mark.parametrize(\"source\", TEST_SAMPLES)\ndef test_unicode_whitespace_after_number_raises(source):\n    \"\"\"Parser should reject TOML whitespace after numbers.\n\n    The TOML spec only allows space (U+0020) and tab (U+0009) as normal\n    whitespace. All other Unicode whitespace characters must cause a parse\n    error.\n    \"\"\"\n    with pytest.raises(UnexpectedCharError):\n        parse(source)\n",
+   "evidence": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:32: in test_unicode_whitespace_after_number_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+   "steps": 1,
+   "seconds": 128.0,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "fails",
+   "reason": "2 separate tests of the bug still fail with the fix applied.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\n# VT (vertical tab), FF (form feed), NEL (next line), NBSP (no‑break space),\n# U+2028 (line separator) and U+2029 (paragraph separator)\nUNIQUE_WHITESPACES = [\"\\x0b\", \"\\x0c\", \"\\x85\", \"\\xa0\", \"\\u2028\", \"\\u2029\"]\n\n@pytest.mark.parametrize(\"ws\", UNIQUE_WHITESPACES)\ndef test_number_followed_by_unicode_whitespace_raises(ws):\n    # Construct a TOML string where a number is immediately followed by\n    # the unicode whitespace character and then a newline.\n    toml_string = f\"a=1{ws}\\n\"\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(toml_string)\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:15: in test_number_followed_by_unicode_whitespace_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0\ntest_goldseam_repro.py:16: in test_number_followed_by_unicode_whitespace_raises\n    tomlkit.parse(toml_string)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:189: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:294: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:391: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:599: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0",
+     "cases": {
+      "test_number_followed_by_unicode_whitespace_raises[\\u2028]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\u2029]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\x0b]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\x0c]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\x85]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\xa0]": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom tomlkit import parse\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNICODE_WHITESPACE = [\n    \"\\x0b\",  # VT (vertical tab)\n    \"\\x0c\",  # FF (form feed)\n    \"\\x85\",  # NEL (next line)\n    \"\\xa0\",  # NBSP (non‑breaking space)\n    \"\\u2028\",  # line separator\n    \"\\u2029\",  # paragraph separator\n]\n\n# Build test cases for integer, float, hex integer\nTEST_SAMPLES = [\n    f\"a=1{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=1.5{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=0x1{w}\\n\" for w in UNICODE_WHITESPACE\n]\n\n@pytest.mark.parametrize(\"source\", TEST_SAMPLES)\ndef test_unicode_whitespace_after_number_raises(source):\n    \"\"\"Parser should reject TOML whitespace after numbers.\n\n    The TOML spec only allows space (U+0020) and tab (U+0009) as normal\n    whitespace. All other Unicode whitespace characters must cause a parse\n    error.\n    \"\"\"\n    with pytest.raises(UnexpectedCharError):\n        parse(source)\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:32: in test_unicode_whitespace_after_number_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0\ntest_goldseam_repro.py:33: in test_unicode_whitespace_after_number_raises\n    parse(source)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:189: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:294: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:391: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:599: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0",
+     "cases": {
+      "test_unicode_whitespace_after_number_raises[a=0x1\\u2028\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\u2029\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x0b\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x0c\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x85\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\xa0\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\u2028\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\u2029\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x0b\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x0c\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x85\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\xa0\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\u2028\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\u2029\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\x0b\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\x0c\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\x85\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\xa0\\n]": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-2": {
+   "verdict": "fails",
+   "reason": "2 separate tests of the bug still fail with the fix applied.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\n# VT (vertical tab), FF (form feed), NEL (next line), NBSP (no‑break space),\n# U+2028 (line separator) and U+2029 (paragraph separator)\nUNIQUE_WHITESPACES = [\"\\x0b\", \"\\x0c\", \"\\x85\", \"\\xa0\", \"\\u2028\", \"\\u2029\"]\n\n@pytest.mark.parametrize(\"ws\", UNIQUE_WHITESPACES)\ndef test_number_followed_by_unicode_whitespace_raises(ws):\n    # Construct a TOML string where a number is immediately followed by\n    # the unicode whitespace character and then a newline.\n    toml_string = f\"a=1{ws}\\n\"\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(toml_string)\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:15: in test_number_followed_by_unicode_whitespace_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0\ntest_goldseam_repro.py:16: in test_number_followed_by_unicode_whitespace_raises\n    tomlkit.parse(toml_string)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:189: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:294: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:391: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:595: in _parse_value\n    item = self._parse_number(raw, trivia)\n../../repo/tomlkit/parser.py:757: in _parse_number\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0",
+     "cases": {
+      "test_number_followed_by_unicode_whitespace_raises[\\u2028]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\u2029]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\x0b]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\x0c]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\x85]": false,
+      "test_number_followed_by_unicode_whitespace_raises[\\xa0]": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom tomlkit import parse\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNICODE_WHITESPACE = [\n    \"\\x0b\",  # VT (vertical tab)\n    \"\\x0c\",  # FF (form feed)\n    \"\\x85\",  # NEL (next line)\n    \"\\xa0\",  # NBSP (non‑breaking space)\n    \"\\u2028\",  # line separator\n    \"\\u2029\",  # paragraph separator\n]\n\n# Build test cases for integer, float, hex integer\nTEST_SAMPLES = [\n    f\"a=1{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=1.5{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=0x1{w}\\n\" for w in UNICODE_WHITESPACE\n]\n\n@pytest.mark.parametrize(\"source\", TEST_SAMPLES)\ndef test_unicode_whitespace_after_number_raises(source):\n    \"\"\"Parser should reject TOML whitespace after numbers.\n\n    The TOML spec only allows space (U+0020) and tab (U+0009) as normal\n    whitespace. All other Unicode whitespace characters must cause a parse\n    error.\n    \"\"\"\n    with pytest.raises(UnexpectedCharError):\n        parse(source)\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:32: in test_unicode_whitespace_after_number_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0\ntest_goldseam_repro.py:33: in test_unicode_whitespace_after_number_raises\n    parse(source)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:189: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:294: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:391: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:595: in _parse_value\n    item = self._parse_number(raw, trivia)\n../../repo/tomlkit/parser.py:757: in _parse_number\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0",
+     "cases": {
+      "test_unicode_whitespace_after_number_raises[a=0x1\\u2028\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\u2029\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x0b\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x0c\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x85\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\xa0\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\u2028\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\u2029\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x0b\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x0c\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x85\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\xa0\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\u2028\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\u2029\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\x0b\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\x0c\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\x85\\n]": false,
+      "test_unicode_whitespace_after_number_raises[a=1\\xa0\\n]": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-3": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 829 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\n# VT (vertical tab), FF (form feed), NEL (next line), NBSP (no‑break space),\n# U+2028 (line separator) and U+2029 (paragraph separator)\nUNIQUE_WHITESPACES = [\"\\x0b\", \"\\x0c\", \"\\x85\", \"\\xa0\", \"\\u2028\", \"\\u2029\"]\n\n@pytest.mark.parametrize(\"ws\", UNIQUE_WHITESPACES)\ndef test_number_followed_by_unicode_whitespace_raises(ws):\n    # Construct a TOML string where a number is immediately followed by\n    # the unicode whitespace character and then a newline.\n    toml_string = f\"a=1{ws}\\n\"\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(toml_string)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:15: in test_number_followed_by_unicode_whitespace_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "",
+     "cases": {
+      "test_number_followed_by_unicode_whitespace_raises[\\u2028]": true,
+      "test_number_followed_by_unicode_whitespace_raises[\\u2029]": true,
+      "test_number_followed_by_unicode_whitespace_raises[\\x0b]": true,
+      "test_number_followed_by_unicode_whitespace_raises[\\x0c]": true,
+      "test_number_followed_by_unicode_whitespace_raises[\\x85]": true,
+      "test_number_followed_by_unicode_whitespace_raises[\\xa0]": true
+     },
+     "gained": [
+      "test_number_followed_by_unicode_whitespace_raises[\\u2028]",
+      "test_number_followed_by_unicode_whitespace_raises[\\u2029]",
+      "test_number_followed_by_unicode_whitespace_raises[\\x0b]",
+      "test_number_followed_by_unicode_whitespace_raises[\\x0c]",
+      "test_number_followed_by_unicode_whitespace_raises[\\x85]",
+      "test_number_followed_by_unicode_whitespace_raises[\\xa0]"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom tomlkit import parse\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNICODE_WHITESPACE = [\n    \"\\x0b\",  # VT (vertical tab)\n    \"\\x0c\",  # FF (form feed)\n    \"\\x85\",  # NEL (next line)\n    \"\\xa0\",  # NBSP (non‑breaking space)\n    \"\\u2028\",  # line separator\n    \"\\u2029\",  # paragraph separator\n]\n\n# Build test cases for integer, float, hex integer\nTEST_SAMPLES = [\n    f\"a=1{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=1.5{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=0x1{w}\\n\" for w in UNICODE_WHITESPACE\n]\n\n@pytest.mark.parametrize(\"source\", TEST_SAMPLES)\ndef test_unicode_whitespace_after_number_raises(source):\n    \"\"\"Parser should reject TOML whitespace after numbers.\n\n    The TOML spec only allows space (U+0020) and tab (U+0009) as normal\n    whitespace. All other Unicode whitespace characters must cause a parse\n    error.\n    \"\"\"\n    with pytest.raises(UnexpectedCharError):\n        parse(source)\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:32: in test_unicode_whitespace_after_number_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "",
+     "cases": {
+      "test_unicode_whitespace_after_number_raises[a=0x1\\u2028\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\u2029\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x0b\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x0c\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x85\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=0x1\\xa0\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\u2028\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\u2029\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x0b\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x0c\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x85\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1.5\\xa0\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1\\u2028\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1\\u2029\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1\\x0b\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1\\x0c\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1\\x85\\n]": true,
+      "test_unicode_whitespace_after_number_raises[a=1\\xa0\\n]": true
+     },
+     "gained": [
+      "test_unicode_whitespace_after_number_raises[a=0x1\\u2028\\n]",
+      "test_unicode_whitespace_after_number_raises[a=0x1\\u2029\\n]",
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x0b\\n]",
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x0c\\n]",
+      "test_unicode_whitespace_after_number_raises[a=0x1\\x85\\n]",
+      "test_unicode_whitespace_after_number_raises[a=0x1\\xa0\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1.5\\u2028\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1.5\\u2029\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x0b\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x0c\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1.5\\x85\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1.5\\xa0\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1\\u2028\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1\\u2029\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1\\x0b\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1\\x0c\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1\\x85\\n]",
+      "test_unicode_whitespace_after_number_raises[a=1\\xa0\\n]"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 604.4,
+ "steps": 4,
+ "baseline_passed": 829,
+ "usage": {
+  "tokens_in": 16969,
+  "tokens_out": 1530,
+  "tokens_cached": 11456,
+  "calls": 4,
+  "waited": 0,
+  "thinking": 578.1
+ },
+ "patches": {
+  "maintainers": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex e44f62f..c4134e4 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -780,8 +780,10 @@ class Parser:\n         if \"_\" in clean:\n             return None\n \n-        # int() and float() accept any Unicode decimal digit, TOML only ASCII digits.\n-        if not clean.isascii():\n+        # int() and float() accept any Unicode decimal digit and strip whitespace\n+        # (including ASCII \\x0b / \\x0c); TOML allows only ASCII digits with no\n+        # whitespace inside a numeric token.\n+        if not clean.isascii() or clean.strip() != clean:\n             return None\n \n         # Special float values must be lowercase in the original token.\n",
+  "attempt-2": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex e44f62f..d41bc65 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -750,6 +750,12 @@ class Parser:\n             sign = raw[0]\n             raw = raw[1:]\n \n+        # Reject numbers with non-ASCII whitespace characters.\n+        # TOML allows only space (U+0020) and tab (U+0009) as whitespace.\n+        for c in raw:\n+            if c.isspace() and c not in \" \\t\":\n+                raise self.parse_error(InvalidNumberError)\n+\n         if len(raw) > 1 and (\n             (\n                 raw.startswith(\"0\")\n",
+  "attempt-3": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex e44f62f..7369f74 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -65,7 +65,7 @@ _NL = frozenset(\"\\n\\r\")\n _WS = _SPACES | _NL\n _KV = frozenset(\"= \\t\")\n _BARE_KEY_OR_SPACE = frozenset(string.ascii_letters + string.digits + \"-_ \\t\")\n-_NUM_STOP = frozenset(\" \\t\\n\\r#,]}\")\n+_NUM_STOP = frozenset(\" \\t\\n\\r#\\x0b\\x0c\\x85\\xa0\\u2028\\u2029,]}\")\n _DATE_TAIL_STOP = frozenset(\"\\t\\n\\r#,]}\")\n # Control chars invalid inside a single-line string (DEL + everything <= 0x1F\n # except tab) — exactly the set that raises InvalidControlChar in the per-char\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "python-poetry/tomlkit",
+   "number": 743,
+   "title": "Parser accepts Unicode whitespace (VT, FF, NEL, NBSP, U+2028/2029) after numbers",
+   "body": "Found by differential fuzzing tomlkit 0.15.3 against tomli 2.5.0 and pytomlpp 1.1.0 (toml++). Same class as #727.\n\n`tomlkit.parse()` accepts a number followed directly by a character that is not TOML whitespace. tomli and toml++ reject all of these.\n\n```python\nimport tomlkit\nfor s in [\"a=1\\x0b\\n\", \"a=1.5\\x0c\\n\", \"a=0x1\\x0b\\n\", \"a=1\\x85\\n\", \"a=1\\xa0\\n\", \"a=1 \", \"a=1 \"]:\n    print(repr(s), tomlkit.parse(s).unwrap())   # all give {'a': ...}, no error\n```\n\nOutside numbers it is rejected (`a=true\\x0b`, `a=\"x\"\\x0b`, `a=[1]\\x0b` all raise `UnexpectedCharError`), so the number path looks like it strips with `str.strip()`, which removes all Unicode whitespace, rather than only space and tab. TOML only allows space (U+0020) and tab (U+0009) as whitespace, and newline (LF or CRLF).\n\nRound-trip keeps the junk (`parse(\"a=1\\x0b\\nb=2\\n\").as_string()` returns the same text), so a file that every other parser refuses is re-emitted as if valid. Mid-file also works: `a=1\\x0b\\nb=2\\n` gives `{'a': 1, 'b': 2}`.\n\nExpected: `UnexpectedCharError` or `InvalidNumberError`, as for `a=1\\x1f`.\n\nMade by SLIME\n",
+   "url": "https://github.com/python-poetry/tomlkit/issues/743",
+   "base": "cb65540be3e66635ed3b400cb49d9a866e49222e",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.53,
+   "kind": "files",
+   "files": [
+    {
+     "path": "tomlkit/items.py",
+     "lines": 2664
+    },
+    {
+     "path": "tomlkit/container.py",
+     "lines": 1378
+    },
+    {
+     "path": "tomlkit/parser.py",
+     "lines": 1319
+    },
+    {
+     "path": "tomlkit/api.py",
+     "lines": 384
+    },
+    {
+     "path": "tomlkit/source.py",
+     "lines": 245
+    },
+    {
+     "path": "tomlkit/exceptions.py",
+     "lines": 234
+    },
+    {
+     "path": "tomlkit/_utils.py",
+     "lines": 174
+    },
+    {
+     "path": "tomlkit/_types.py",
+     "lines": 72
+    },
+    {
+     "path": "tomlkit/__init__.py",
+     "lines": 59
+    },
+    {
+     "path": "tomlkit/toml_file.py",
+     "lines": 59
+    },
+    {
+     "path": "tomlkit/_compat.py",
+     "lines": 20
+    },
+    {
+     "path": "tomlkit/toml_document.py",
+     "lines": 7
+    }
+   ]
+  },
+  {
+   "t": 5.63,
+   "kind": "sealed"
+  },
+  {
+   "t": 8.11,
+   "kind": "baseline",
+   "passed": 829,
+   "failed": 1
+  },
+  {
+   "t": 8.21,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 9.09,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 251.69,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "InvalidNumberError",
+    "path": ""
+   },
+   "thought": ""
+  },
+  {
+   "t": 251.74,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "tests/test_api.py:25:from tomlkit.exceptions import InvalidNumberError\ntests/test_api.py:115:        (\"invalid_number\", InvalidNumberError),\ntests/test_parser.py:11:from tomlkit.exceptions import InvalidNumberError\ntests/test_parser.py:282:    with pytest.raises(InvalidNumberError):\ntomlkit/exceptions.py:46:class InvalidNumberError(ParseError):\ntomlkit/parser.py:21:from tomlkit.exceptions import InvalidNumberError\ntomlkit/parser.py:518:            raise self.parse_error(InvalidNumberError)\ntomlkit/parser.py:599:            raise self.parse_error(InvalidNumberError)\n"
+  },
+  {
+   "t": 268.92,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "path": "tomlkit/exceptions.py",
+    "start": 1,
+    "end": 200
+   },
+   "thought": ""
+  },
+  {
+   "t": 268.97,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "tomlkit/exceptions.py, lines 1 to 140 of 234\n    1  from __future__ import annotations\n    2  \n    3  from collections.abc import Collection\n    4  \n    5  \n    6  class TOMLKitError(Exception):\n    7      pass\n    8  \n    9  \n   10  class ParseError(ValueError, TOMLKitError):\n   11      \"\"\"\n   12      This error occurs when the parser encounters a syntax error\n   13      in the TOML being parsed. The error references the line and\n   14      location within the line where the error was encountered.\n   15      \"\"\"\n   16  \n   17      def __init__(self, line: int, col: int, message: str | None = None) -> None:\n   18          self._line = line\n   19          self._col = col\n   20  \n   21          if message is None:\n   22              message = \"TOML parse error\"\n   23  \n   24          super().__init__(f\"{message} at line {self._line} col {self._col}\")\n   25  \n   26      @property\n   27      def line(self) -> int:\n   28          return self._line\n   29  \n   30      @property\n   31      def col(self) -> int:\n   32          return self._col\n   33  \n   34  \n   35  class MixedArrayTypesError(ParseError):\n   36      \"\"\"\n   37      An array was found that had two or more element types.\n   38      \"\"\"\n   39  \n   40      def __init__(self, line: int, col: int) -> None:\n   41          message = \"Mixed types found in array\"\n   42  \n   43          super().__init__(line, col, message=message)\n   44  \n   45  \n   46  class InvalidNumberError(ParseError):\n   47      \"\"\"\n   48      A numeric field was improperly specified.\n   49      \"\"\"\n   50  \n   51      def __init__(self, line: int, col: in"
+  },
+  {
+   "t": 461.81,
+   "kind": "tool",
+   "step": 3,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\n# VT (vertical tab), FF (form feed), NEL (next line), NBSP (no‑break space),\n# U+2028 (line separator) and U+2029 (paragraph separator)\nUNIQUE_WHITESPACES = [\"\\x0b\", \"\\x0c\", \"\\x85\", \"\\xa0\", \"\\u2028\", \"\\u2029\"]\n\n@pytest.mark.parametrize(\"ws\", UNIQUE_WHITESPACES)\ndef test_number_followed_by_unicode_whitespace_raises(ws):\n    # Construct a TOML string where a number is immediately followed by\n    # the unicode whitespace character and then a newline.\n    toml_string = f\"a=1{ws}\\n\"\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.pa …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 462.9,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:15: in test_number_followed_by_unicode_whitespace_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\n# VT (vertical tab), FF (form feed), NEL (next line), NBSP (no‑break space),\n# U+2028 (line separator) and U+2029 (paragraph separator)\nUNIQUE_WHITESPACES = [\"\\x0b\", \"\\x0c\", \"\\x85\", \"\\xa0\", \"\\u2028\", \"\\u2029\"]\n\n@pytest.mark.parametrize(\"ws\", UNIQUE_WHITESPACES)\ndef test_number_followed_by_unicode_whitespace_raises(ws):\n    # Construct a TOML string where a number is immediately followed by\n    # the unicode whitespace character and then a newline.\n    toml_string = f\"a=1{ws}\\n\"\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(toml_string)\n"
+  },
+  {
+   "t": 462.95,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 463.09,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 463.95,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 589.43,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom tomlkit import parse\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNICODE_WHITESPACE = [\n    \"\\x0b\",  # VT (vertical tab)\n    \"\\x0c\",  # FF (form feed)\n    \"\\x85\",  # NEL (next line)\n    \"\\xa0\",  # NBSP (non‑breaking space)\n    \"\\u2028\",  # line separator\n    \"\\u2029\",  # paragraph separator\n]\n\n# Build test cases for integer, float, hex integer\nTEST_SAMPLES = [\n    f\"a=1{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=1.5{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=0x1{w}\\n\" for w in UNICODE_WHITESPACE\n]\n\n@pytest.mark.parametrize(\"source\", TEST_SAMPLES)\ndef test_unicode_whitespace_after_num …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 591.0,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:32: in test_unicode_whitespace_after_number_raises\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+   "code": "import pytest\nfrom tomlkit import parse\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# Unicode whitespace characters that should not be allowed after numbers\nUNICODE_WHITESPACE = [\n    \"\\x0b\",  # VT (vertical tab)\n    \"\\x0c\",  # FF (form feed)\n    \"\\x85\",  # NEL (next line)\n    \"\\xa0\",  # NBSP (non‑breaking space)\n    \"\\u2028\",  # line separator\n    \"\\u2029\",  # paragraph separator\n]\n\n# Build test cases for integer, float, hex integer\nTEST_SAMPLES = [\n    f\"a=1{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=1.5{w}\\n\" for w in UNICODE_WHITESPACE\n] + [\n    f\"a=0x1{w}\\n\" for w in UNICODE_WHITESPACE\n]\n\n@pytest.mark.parametrize(\"source\", TEST_SAMPLES)\ndef test_unicode_whitespace_after_number_raises(source):\n    \"\"\"Parser should reject TOML whitespace after numbers.\n\n    The TOML spec only allows space (U+0020) and tab (U+0009) as normal\n    whitespace. All other Unicode whitespace characters must cause a parse\n    error.\n    \"\"\"\n    with pytest.raises(UnexpectedCharError):\n        parse(source)\n"
+  },
+  {
+   "t": 591.06,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 591.06,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 593.39,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0\ntest_goldseam_repro.py:16: in test_number_followed_by_unicode_whitespace_raises\n    tomlkit.parse(toml_string)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:189: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:294: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:391: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:599: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0"
+  },
+  {
+   "t": 594.4,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0\ntest_goldseam_repro.py:33: in test_unicode_whitespace_after_number_raises\n    parse(source)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:189: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:294: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:391: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:599: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0"
+  },
+  {
+   "t": 595.68,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 829
+  },
+  {
+   "t": 595.68,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 598.1,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0\ntest_goldseam_repro.py:16: in test_number_followed_by_unicode_whitespace_raises\n    tomlkit.parse(toml_string)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:189: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:294: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:391: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:595: in _parse_value\n    item = self._parse_number(raw, trivia)\n../../repo/tomlkit/parser.py:757: in _parse_number\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0"
+  },
+  {
+   "t": 599.18,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0\ntest_goldseam_repro.py:33: in test_unicode_whitespace_after_number_raises\n    parse(source)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:189: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:294: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:391: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:595: in _parse_value\n    item = self._parse_number(raw, trivia)\n../../repo/tomlkit/parser.py:757: in _parse_number\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 2 col 0"
+  },
+  {
+   "t": 600.4,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 829
+  },
+  {
+   "t": 600.41,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 602.65,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 603.12,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 604.37,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 829
+  },
+  {
+   "t": 604.37,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "fails",
+   "reason": "2 separate tests of the bug still fail with the fix applied."
+  },
+  {
+   "t": 604.37,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "fails",
+   "reason": "2 separate tests of the bug still fail with the fix applied."
+  },
+  {
+   "t": 604.37,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 829 of the project's tests."
+  }
+ ],
+ "case": "tomlkit-743",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-3": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

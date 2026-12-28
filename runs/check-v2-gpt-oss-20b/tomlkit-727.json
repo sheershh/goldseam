@@ -1,0 +1,1032 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "python-poetry/tomlkit",
+  "number": 727,
+  "title": "Parser accepts non-ASCII digits in numbers, producing wrong values (`1٠` parses as 10)",
+  "body": "tomlkit accepts Unicode decimal digits inside number tokens and converts\nthem with Python semantics, so invalid TOML documents parse successfully —\nin several cases to silently wrong values. TOML numbers consist of ASCII\ndigits only, so all of the following should be rejected.\n\nReproduced on tomlkit 0.15.3:\n\n```python\nimport tomlkit\n\ntomlkit.parse('x = 1\\u0660\\n').unwrap()    # {'x': 10}   (U+0660 ARABIC-INDIC DIGIT ZERO)\ntomlkit.parse('x = 0x1\\u0660\\n').unwrap()  # {'x': 16}\ntomlkit.parse('x = 1.\\u0660\\n').unwrap()   # {'x': 1.0}\ntomlkit.parse('x = 1e\\u0661\\n').unwrap()   # {'x': 10.0}  (U+0661)\ntomlkit.parse('x = 1\\uff10\\n').unwrap()    # {'x': 10}    (U+FF10 FULLWIDTH DIGIT ZERO)\n```\n\nA non-ASCII digit in leading position is rejected (`x = \\u0660` raises\n`UnexpectedCharError`), so the grammar does validate digits — but once an\nASCII digit (or a base prefix, `.`, or exponent marker) has started the\ntoken, subsequent digits are apparently matched by a Unicode-aware class\nand/or converted via Python's `int()`/`float()`, both of which accept all\nUnicode decimal digits.\n\nFor comparison, tomllib rejects every input above, as do the other TOML\nparsers I tested. These are the toml-test cases\n`invalid/integer/arabic-zero-01`, `invalid/integer/arabic-zero-02`,\n`invalid/float/arabic-zero-01`, `invalid/float/arabic-zero-03`, and\n`invalid/float/arabic-zero-04`, which tomlkit currently fails.\n\nRelated, and possibly the same root cause (character classes broader than\nthe spec's): a vertical tab or form feed after a value is accepted as\nwhitespace (`x = 1\\v`, `x = 1\\f`), where the TOML spec allows only space\nand tab.\n\nDisclosure: this report came out of a differential-testing pass across\nseveral TOML parsers, done with AI assistance; every example above was\nreproduced and verified before filing.\n",
+  "url": "https://github.com/python-poetry/tomlkit/issues/727",
+  "base": "87fc86a8d1b4d920a7ed277eaea947c6228729ed",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T21:07:36+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# The TOML spec allows only ASCII digits in numbers.\n# The current tomlkit implementation accepts Unicode decimal digits\n# (e.g. Arabic‑Indic or Fullwidth digits) and silently converts them\n# to the corresponding integer/float value.  This test asserts that\n# such inputs should raise a ParseError.\n\ndef test_non_ascii_digits_are_rejected():\n    # Integer with Arabic‑Indic digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\u0660\\n\")\n    # Integer with Arabic‑Indic digit zero in a hex literal\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 0x1\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit zero after decimal point\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1.\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit one in exponent\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1e\\u0661\\n\")\n    # Integer with Fullwidth digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\uff10\\n\")\n\n    # Whitespace characters that are not allowed by TOML spec\n    # (only space and tab are permitted after a value).\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\v\\n\")\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\f\\n\")\n",
+   "evidence": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:13: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+   "steps": 2,
+   "seconds": 800.6,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# These test cases use non‑ASCII decimal digits inside numeric literals.\n# According to the TOML spec, only ASCII digits are allowed. The current\n# implementation incorrectly accepts the Unicode digits and silently\n# converts them to the corresponding value. The tests assert that a\n# ParseError should be raised.\n\n@pytest.mark.parametrize(\n    \"source\",\n    [\n        \"x = 1\\u0660\",       # Arabic‑Indic digit zero\n        \"x = 0x1\\u0660\",     # hex with Arabic‑Indic digit zero\n        \"x = 1.\\u0660\",      # float with Arabic‑Indic digit zero\n        \"x = 1e\\u0661\",      # exponent with Arabic‑Indic digit one\n        \"x = 1\\uff10\",       # Fullwidth digit zero\n    ],\n)\ndef test_non_ascii_digits_in_numbers_are_rejected(source):\n    # The parser should raise a ParseError rather than silently converting\n    # the value to a different integer/float.\n    with pytest.raises(ParseError):\n        tomlkit.parse(source).unwrap()\n",
+   "evidence": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:24: in test_non_ascii_digits_in_numbers_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+   "steps": 7,
+   "seconds": 837.5,
+   "n": 2,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import tomlkit\nimport pytest\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# These inputs contain non‑ASCII decimal digits.  The TOML spec forbids\n# such digits, so a correctly functioning parser should raise\n# UnexpectedCharError.  The current implementation silently accepts\n# them and converts them via Python's int/float, yielding wrong values.\n# The test asserts that an exception is raised – it will fail until the\n# bug is fixed.\n\n@pytest.mark.parametrize(\n    \"src\",\n    [\n        \"x = 1\\u0660\\n\",  # Arabic‑Indic zero after a decimal digit\n        \"x = 0x1\\u0660\\n\",  # Hex with Arabic‑Indic zero\n        \"x = 1.\\u0660\\n\",  # Floating point with Arabic‑Indic zero after dot\n        \"x = 1e\\u0661\\n\",  # Exponent with Arabic‑Indic one\n        \"x = 1\\uff10\\n\",  # Full‑width zero after a decimal digit\n    ],\n)\ndef test_non_ascii_digits_raise_error(src):\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(src)\n",
+   "evidence": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:23: in test_non_ascii_digits_raise_error\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+   "steps": 11,
+   "seconds": 890.7,
+   "n": 3,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "fails",
+   "reason": "2 of the 3 separate tests of the bug still fail with the fix applied.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# The TOML spec allows only ASCII digits in numbers.\n# The current tomlkit implementation accepts Unicode decimal digits\n# (e.g. Arabic‑Indic or Fullwidth digits) and silently converts them\n# to the corresponding integer/float value.  This test asserts that\n# such inputs should raise a ParseError.\n\ndef test_non_ascii_digits_are_rejected():\n    # Integer with Arabic‑Indic digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\u0660\\n\")\n    # Integer with Arabic‑Indic digit zero in a hex literal\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 0x1\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit zero after decimal point\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1.\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit one in exponent\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1e\\u0661\\n\")\n    # Integer with Fullwidth digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\uff10\\n\")\n\n    # Whitespace characters that are not allowed by TOML spec\n    # (only space and tab are permitted after a value).\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\v\\n\")\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\f\\n\")\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:13: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "cases": {
+      "test_non_ascii_digits_are_rejected": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# These test cases use non‑ASCII decimal digits inside numeric literals.\n# According to the TOML spec, only ASCII digits are allowed. The current\n# implementation incorrectly accepts the Unicode digits and silently\n# converts them to the corresponding value. The tests assert that a\n# ParseError should be raised.\n\n@pytest.mark.parametrize(\n    \"source\",\n    [\n        \"x = 1\\u0660\",       # Arabic‑Indic digit zero\n        \"x = 0x1\\u0660\",     # hex with Arabic‑Indic digit zero\n        \"x = 1.\\u0660\",      # float with Arabic‑Indic digit zero\n        \"x = 1e\\u0661\",      # exponent with Arabic‑Indic digit one\n        \"x = 1\\uff10\",       # Fullwidth digit zero\n    ],\n)\ndef test_non_ascii_digits_in_numbers_are_rejected(source):\n    # The parser should raise a ParseError rather than silently converting\n    # the value to a different integer/float.\n    with pytest.raises(ParseError):\n        tomlkit.parse(source).unwrap()\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:24: in test_non_ascii_digits_in_numbers_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "",
+     "cases": {
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 0x1\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1.\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\uff10]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1e\\u0661]": true
+     },
+     "gained": [
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 0x1\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1.\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\uff10]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1e\\u0661]"
+     ]
+    },
+    {
+     "n": 3,
+     "code": "import tomlkit\nimport pytest\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# These inputs contain non‑ASCII decimal digits.  The TOML spec forbids\n# such digits, so a correctly functioning parser should raise\n# UnexpectedCharError.  The current implementation silently accepts\n# them and converts them via Python's int/float, yielding wrong values.\n# The test asserts that an exception is raised – it will fail until the\n# bug is fixed.\n\n@pytest.mark.parametrize(\n    \"src\",\n    [\n        \"x = 1\\u0660\\n\",  # Arabic‑Indic zero after a decimal digit\n        \"x = 0x1\\u0660\\n\",  # Hex with Arabic‑Indic zero\n        \"x = 1.\\u0660\\n\",  # Floating point with Arabic‑Indic zero after dot\n        \"x = 1e\\u0661\\n\",  # Exponent with Arabic‑Indic one\n        \"x = 1\\uff10\\n\",  # Full‑width zero after a decimal digit\n    ],\n)\ndef test_non_ascii_digits_raise_error(src):\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(src)\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:23: in test_non_ascii_digits_raise_error\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6\ntest_goldseam_repro.py:24: in test_non_ascii_digits_raise_error\n    tomlkit.parse(src)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:187: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:596: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6",
+     "cases": {
+      "test_non_ascii_digits_raise_error[x = 0x1\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1.\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1\\uff10\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1e\\u0661\\n]": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "fails",
+   "reason": "14 of the project's tests passed before the fix and fail with it.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# The TOML spec allows only ASCII digits in numbers.\n# The current tomlkit implementation accepts Unicode decimal digits\n# (e.g. Arabic‑Indic or Fullwidth digits) and silently converts them\n# to the corresponding integer/float value.  This test asserts that\n# such inputs should raise a ParseError.\n\ndef test_non_ascii_digits_are_rejected():\n    # Integer with Arabic‑Indic digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\u0660\\n\")\n    # Integer with Arabic‑Indic digit zero in a hex literal\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 0x1\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit zero after decimal point\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1.\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit one in exponent\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1e\\u0661\\n\")\n    # Integer with Fullwidth digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\uff10\\n\")\n\n    # Whitespace characters that are not allowed by TOML spec\n    # (only space and tab are permitted after a value).\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\v\\n\")\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\f\\n\")\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:13: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:19: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "cases": {
+      "test_non_ascii_digits_are_rejected": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# These test cases use non‑ASCII decimal digits inside numeric literals.\n# According to the TOML spec, only ASCII digits are allowed. The current\n# implementation incorrectly accepts the Unicode digits and silently\n# converts them to the corresponding value. The tests assert that a\n# ParseError should be raised.\n\n@pytest.mark.parametrize(\n    \"source\",\n    [\n        \"x = 1\\u0660\",       # Arabic‑Indic digit zero\n        \"x = 0x1\\u0660\",     # hex with Arabic‑Indic digit zero\n        \"x = 1.\\u0660\",      # float with Arabic‑Indic digit zero\n        \"x = 1e\\u0661\",      # exponent with Arabic‑Indic digit one\n        \"x = 1\\uff10\",       # Fullwidth digit zero\n    ],\n)\ndef test_non_ascii_digits_in_numbers_are_rejected(source):\n    # The parser should raise a ParseError rather than silently converting\n    # the value to a different integer/float.\n    with pytest.raises(ParseError):\n        tomlkit.parse(source).unwrap()\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:24: in test_non_ascii_digits_in_numbers_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:24: in test_non_ascii_digits_in_numbers_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "cases": {
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 0x1\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1.\\u0660]": false,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\uff10]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1e\\u0661]": false
+     },
+     "gained": [
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 0x1\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\uff10]"
+     ]
+    }
+   ],
+   "broke": [
+    "tests.test_api::test_load_from_file_object[0.5.0]",
+    "tests.test_api::test_original_string_and_dumped_string_are_equal[0.5.0]",
+    "tests.test_api::test_parse_can_parse_valid_toml_files[0.5.0]",
+    "tests.test_api::test_parsed_document_are_properly_json_representable[0.5.0]",
+    "tests.test_items::test_hex_octal_and_bin_integers_are_supported",
+    "tests.test_items::test_inf_and_nan_are_supported",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[+inf-inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[+nan-nan]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[-inf--inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[-nan-nan]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[inf-inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[nan-nan]",
+    "tests.test_toml_document::test_toml_document_with_dotted_keys",
+    "tests.test_toml_document::test_toml_document_with_dotted_keys_inside_table"
+   ],
+   "review": [],
+   "notes": [],
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntests/test_api.py:96: in test_load_from_file_object\n    assert isinstance(load(fp), TOMLDocument)\ntomlkit/api.py:86: in load\n    return parse(fp.read())\ntomlkit/api.py:108: in parse\n    return Parser(string).parse()\ntomlkit/parser.py:187: in parse\n    item = self._parse_item()\ntomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\ntomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\ntomlkit/parser.py:516: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntests/test_api.py:154: in test_original_string_and_dumped_string_are_equal\n    parsed = parse(content)\ntomlkit/api.py:108: in parse\n    return Parser(string).parse()\ntomlkit/parser.py:187: in parse\n    item = self._parse_item()\ntomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\ntomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\ntomlkit/parser.py:516: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20\ntests/test_api.py:71: in test_parse_can_parse_valid_toml_files\n    assert isinstance(parse(example(example_name)), TOMLDocument)\ntomlkit/api.py:108: in parse\n    return Parser(string).parse()\ntomlkit/parser.py:187: in parse\n    item = self._parse_item()\ntomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\ntomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\ntomlkit/parser.py:516: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 4 col 20"
+  },
+  "attempt-2": {
+   "verdict": "fails",
+   "reason": "2 of the 3 separate tests of the bug still fail with the fix applied.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# The TOML spec allows only ASCII digits in numbers.\n# The current tomlkit implementation accepts Unicode decimal digits\n# (e.g. Arabic‑Indic or Fullwidth digits) and silently converts them\n# to the corresponding integer/float value.  This test asserts that\n# such inputs should raise a ParseError.\n\ndef test_non_ascii_digits_are_rejected():\n    # Integer with Arabic‑Indic digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\u0660\\n\")\n    # Integer with Arabic‑Indic digit zero in a hex literal\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 0x1\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit zero after decimal point\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1.\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit one in exponent\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1e\\u0661\\n\")\n    # Integer with Fullwidth digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\uff10\\n\")\n\n    # Whitespace characters that are not allowed by TOML spec\n    # (only space and tab are permitted after a value).\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\v\\n\")\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\f\\n\")\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:13: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "cases": {
+      "test_non_ascii_digits_are_rejected": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# These test cases use non‑ASCII decimal digits inside numeric literals.\n# According to the TOML spec, only ASCII digits are allowed. The current\n# implementation incorrectly accepts the Unicode digits and silently\n# converts them to the corresponding value. The tests assert that a\n# ParseError should be raised.\n\n@pytest.mark.parametrize(\n    \"source\",\n    [\n        \"x = 1\\u0660\",       # Arabic‑Indic digit zero\n        \"x = 0x1\\u0660\",     # hex with Arabic‑Indic digit zero\n        \"x = 1.\\u0660\",      # float with Arabic‑Indic digit zero\n        \"x = 1e\\u0661\",      # exponent with Arabic‑Indic digit one\n        \"x = 1\\uff10\",       # Fullwidth digit zero\n    ],\n)\ndef test_non_ascii_digits_in_numbers_are_rejected(source):\n    # The parser should raise a ParseError rather than silently converting\n    # the value to a different integer/float.\n    with pytest.raises(ParseError):\n        tomlkit.parse(source).unwrap()\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:24: in test_non_ascii_digits_in_numbers_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "",
+     "cases": {
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 0x1\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1.\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\uff10]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1e\\u0661]": true
+     },
+     "gained": [
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 0x1\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1.\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\uff10]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1e\\u0661]"
+     ]
+    },
+    {
+     "n": 3,
+     "code": "import tomlkit\nimport pytest\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# These inputs contain non‑ASCII decimal digits.  The TOML spec forbids\n# such digits, so a correctly functioning parser should raise\n# UnexpectedCharError.  The current implementation silently accepts\n# them and converts them via Python's int/float, yielding wrong values.\n# The test asserts that an exception is raised – it will fail until the\n# bug is fixed.\n\n@pytest.mark.parametrize(\n    \"src\",\n    [\n        \"x = 1\\u0660\\n\",  # Arabic‑Indic zero after a decimal digit\n        \"x = 0x1\\u0660\\n\",  # Hex with Arabic‑Indic zero\n        \"x = 1.\\u0660\\n\",  # Floating point with Arabic‑Indic zero after dot\n        \"x = 1e\\u0661\\n\",  # Exponent with Arabic‑Indic one\n        \"x = 1\\uff10\\n\",  # Full‑width zero after a decimal digit\n    ],\n)\ndef test_non_ascii_digits_raise_error(src):\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(src)\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:23: in test_non_ascii_digits_raise_error\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6\ntest_goldseam_repro.py:24: in test_non_ascii_digits_raise_error\n    tomlkit.parse(src)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:187: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:596: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6",
+     "cases": {
+      "test_non_ascii_digits_raise_error[x = 0x1\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1.\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1\\uff10\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1e\\u0661\\n]": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-3": {
+   "verdict": "fails",
+   "reason": "2 of the 3 separate tests of the bug still fail with the fix applied.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# The TOML spec allows only ASCII digits in numbers.\n# The current tomlkit implementation accepts Unicode decimal digits\n# (e.g. Arabic‑Indic or Fullwidth digits) and silently converts them\n# to the corresponding integer/float value.  This test asserts that\n# such inputs should raise a ParseError.\n\ndef test_non_ascii_digits_are_rejected():\n    # Integer with Arabic‑Indic digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\u0660\\n\")\n    # Integer with Arabic‑Indic digit zero in a hex literal\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 0x1\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit zero after decimal point\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1.\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit one in exponent\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1e\\u0661\\n\")\n    # Integer with Fullwidth digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\uff10\\n\")\n\n    # Whitespace characters that are not allowed by TOML spec\n    # (only space and tab are permitted after a value).\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\v\\n\")\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\f\\n\")\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:13: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "cases": {
+      "test_non_ascii_digits_are_rejected": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# These test cases use non‑ASCII decimal digits inside numeric literals.\n# According to the TOML spec, only ASCII digits are allowed. The current\n# implementation incorrectly accepts the Unicode digits and silently\n# converts them to the corresponding value. The tests assert that a\n# ParseError should be raised.\n\n@pytest.mark.parametrize(\n    \"source\",\n    [\n        \"x = 1\\u0660\",       # Arabic‑Indic digit zero\n        \"x = 0x1\\u0660\",     # hex with Arabic‑Indic digit zero\n        \"x = 1.\\u0660\",      # float with Arabic‑Indic digit zero\n        \"x = 1e\\u0661\",      # exponent with Arabic‑Indic digit one\n        \"x = 1\\uff10\",       # Fullwidth digit zero\n    ],\n)\ndef test_non_ascii_digits_in_numbers_are_rejected(source):\n    # The parser should raise a ParseError rather than silently converting\n    # the value to a different integer/float.\n    with pytest.raises(ParseError):\n        tomlkit.parse(source).unwrap()\n",
+     "ok": true,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:24: in test_non_ascii_digits_in_numbers_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+     "after": "",
+     "cases": {
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 0x1\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1.\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\u0660]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\uff10]": true,
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1e\\u0661]": true
+     },
+     "gained": [
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 0x1\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1.\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\u0660]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1\\uff10]",
+      "test_non_ascii_digits_in_numbers_are_rejected[x = 1e\\u0661]"
+     ]
+    },
+    {
+     "n": 3,
+     "code": "import tomlkit\nimport pytest\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# These inputs contain non‑ASCII decimal digits.  The TOML spec forbids\n# such digits, so a correctly functioning parser should raise\n# UnexpectedCharError.  The current implementation silently accepts\n# them and converts them via Python's int/float, yielding wrong values.\n# The test asserts that an exception is raised – it will fail until the\n# bug is fixed.\n\n@pytest.mark.parametrize(\n    \"src\",\n    [\n        \"x = 1\\u0660\\n\",  # Arabic‑Indic zero after a decimal digit\n        \"x = 0x1\\u0660\\n\",  # Hex with Arabic‑Indic zero\n        \"x = 1.\\u0660\\n\",  # Floating point with Arabic‑Indic zero after dot\n        \"x = 1e\\u0661\\n\",  # Exponent with Arabic‑Indic one\n        \"x = 1\\uff10\\n\",  # Full‑width zero after a decimal digit\n    ],\n)\ndef test_non_ascii_digits_raise_error(src):\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(src)\n",
+     "ok": false,
+     "before": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:23: in test_non_ascii_digits_raise_error\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+     "after": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6\ntest_goldseam_repro.py:24: in test_non_ascii_digits_raise_error\n    tomlkit.parse(src)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:187: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:596: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6",
+     "cases": {
+      "test_non_ascii_digits_raise_error[x = 0x1\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1.\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1\\u0660\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1\\uff10\\n]": false,
+      "test_non_ascii_digits_raise_error[x = 1e\\u0661\\n]": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 2560.7,
+ "steps": 20,
+ "baseline_passed": 809,
+ "usage": {
+  "tokens_in": 98688,
+  "tokens_out": 12025,
+  "tokens_cached": 86992,
+  "calls": 20,
+  "waited": 0,
+  "thinking": 2522.8
+ },
+ "patches": {
+  "maintainers": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex f2d235f..1dcaa3a 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -777,6 +777,10 @@ class Parser:\n         if \"_\" in clean:\n             return None\n \n+        # int() and float() accept any Unicode decimal digit, TOML only ASCII digits.\n+        if not clean.isascii():\n+            return None\n+\n         # Special float values must be lowercase in the original token.\n         if clean in (\"inf\", \"nan\") and raw != clean:\n             return None\n",
+  "attempt-1": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex f2d235f..5d31bf7 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -786,6 +786,24 @@ class Parser:\n         ):\n             return None\n \n+        # Ensure all digits are ASCII decimal digits (or allowed hex digits) for integers\n+        if base != 10 or (\".\" not in clean and \"e\" not in clean):\n+            # Strip base prefix for non-decimal numbers before checking digits\n+            clean_digits = clean\n+            if base != 10:\n+                clean_digits = clean[2:]\n+            allowed_digits = set()\n+            if digits == \"[0-9]\":\n+                allowed_digits = set(string.digits)\n+            elif digits == \"[01]\":\n+                allowed_digits = set('01')\n+            elif digits == \"[0-7]\":\n+                allowed_digits = set('01234567')\n+            elif digits == \"[0-9a-f]\":\n+                allowed_digits = set('0123456789abcdef')\n+            # Verify every character in clean_digits is an allowed digit\n+            if any(ch not in allowed_digits for ch in clean_digits):\n+                return None\n         try:\n             return Integer(int(sign + clean, base), trivia, sign + raw)\n         except ValueError:\n",
+  "attempt-2": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex f2d235f..d1349e0 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -747,6 +747,10 @@ class Parser:\n             sign = raw[0]\n             raw = raw[1:]\n \n+        # Reject non-ASCII characters in number tokens\n+        if not raw.isascii():\n+            return None\n+\n         if len(raw) > 1 and (\n             (\n                 raw.startswith(\"0\")\n",
+  "attempt-3": "diff --git a/tomlkit/parser.py b/tomlkit/parser.py\nindex f2d235f..9950311 100644\n--- a/tomlkit/parser.py\n+++ b/tomlkit/parser.py\n@@ -774,6 +774,10 @@ class Parser:\n         # Underscores should be surrounded by digits\n         clean = re.sub(f\"(?i)(?<={digits})_(?={digits})\", \"\", raw).lower()\n \n+        # Reject any non‑ASCII decimal digits in the token.\n+        for ch in raw:\n+            if ch.isdecimal() and ch not in \"0123456789\":\n+                return None\n         if \"_\" in clean:\n             return None\n \n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "python-poetry/tomlkit",
+   "number": 727,
+   "title": "Parser accepts non-ASCII digits in numbers, producing wrong values (`1٠` parses as 10)",
+   "body": "tomlkit accepts Unicode decimal digits inside number tokens and converts\nthem with Python semantics, so invalid TOML documents parse successfully —\nin several cases to silently wrong values. TOML numbers consist of ASCII\ndigits only, so all of the following should be rejected.\n\nReproduced on tomlkit 0.15.3:\n\n```python\nimport tomlkit\n\ntomlkit.parse('x = 1\\u0660\\n').unwrap()    # {'x': 10}   (U+0660 ARABIC-INDIC DIGIT ZERO)\ntomlkit.parse('x = 0x1\\u0660\\n').unwrap()  # {'x': 16}\ntomlkit.parse('x = 1.\\u0660\\n').unwrap()   # {'x': 1.0}\ntomlkit.parse('x = 1e\\u0661\\n').unwrap()   # {'x': 10.0}  (U+0661)\ntomlkit.parse('x = 1\\uff10\\n').unwrap()    # {'x': 10}    (U+FF10 FULLWIDTH DIGIT ZERO)\n```\n\nA non-ASCII digit in leading position is rejected (`x = \\u0660` raises\n`UnexpectedCharError`), so the grammar does validate digits — but once an\nASCII digit (or a base prefix, `.`, or exponent marker) has started the\ntoken, subsequent digits are apparently matched by a Unicode-aware class\nand/or converted via Python's `int()`/`float()`, both of which accept all\nUnicode decimal digits.\n\nFor comparison, tomllib rejects every input above, as do the other TOML\nparsers I tested. These are the toml-test cases\n`invalid/integer/arabic-zero-01`, `invalid/integer/arabic-zero-02`,\n`invalid/float/arabic-zero-01`, `invalid/float/arabic-zero-03`, and\n`invalid/float/arabic-zero-04`, which tomlkit currently fails.\n\nRelated, and possibly the same root cause (character classes broader than\nthe spec's): a vertical tab or form feed after a value is accepted as\nwhitespace (`x = 1\\v`, `x = 1\\f`), where the TOML spec allows only space\nand tab.\n\nDisclosure: this report came out of a differential-testing pass across\nseveral TOML parsers, done with AI assistance; every example above was\nreproduced and verified before filing.\n",
+   "url": "https://github.com/python-poetry/tomlkit/issues/727",
+   "base": "87fc86a8d1b4d920a7ed277eaea947c6228729ed",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.62,
+   "kind": "files",
+   "files": [
+    {
+     "path": "tomlkit/items.py",
+     "lines": 2664
+    },
+    {
+     "path": "tomlkit/container.py",
+     "lines": 1378
+    },
+    {
+     "path": "tomlkit/parser.py",
+     "lines": 1312
+    },
+    {
+     "path": "tomlkit/api.py",
+     "lines": 384
+    },
+    {
+     "path": "tomlkit/source.py",
+     "lines": 245
+    },
+    {
+     "path": "tomlkit/exceptions.py",
+     "lines": 234
+    },
+    {
+     "path": "tomlkit/_utils.py",
+     "lines": 169
+    },
+    {
+     "path": "tomlkit/_types.py",
+     "lines": 72
+    },
+    {
+     "path": "tomlkit/__init__.py",
+     "lines": 59
+    },
+    {
+     "path": "tomlkit/toml_file.py",
+     "lines": 59
+    },
+    {
+     "path": "tomlkit/_compat.py",
+     "lines": 20
+    },
+    {
+     "path": "tomlkit/toml_document.py",
+     "lines": 7
+    }
+   ]
+  },
+  {
+   "t": 4.28,
+   "kind": "sealed"
+  },
+  {
+   "t": 6.41,
+   "kind": "baseline",
+   "passed": 809,
+   "failed": 1
+  },
+  {
+   "t": 6.49,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 7.18,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 363.44,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# The TOML spec allows only ASCII digits in numbers.\n# The current tomlkit implementation accepts Unicode decimal digits\n# (e.g. Arabic‑Indic or Fullwidth digits) and silently converts them\n# to the corresponding integer/float value.  This test asserts that\n# such inputs should raise a ParseError.\n\ndef test_non_ascii_digits_are_rejected():\n    # Integer with Arabic‑Indic digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\u0660\\n\")\n    # Integer with Arabic‑Indic digit zero in a hex literal\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 0x1\\u0660\\n\")\n    # Floating point with Arabi …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 364.15,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:13: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# The TOML spec allows only ASCII digits in numbers.\n# The current tomlkit implementation accepts Unicode decimal digits\n# (e.g. Arabic‑Indic or Fullwidth digits) and silently converts them\n# to the corresponding integer/float value.  This test asserts that\n# such inputs should raise a ParseError.\n\ndef test_non_ascii_digits_are_rejected():\n    # Integer with Arabic‑Indic digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\u0660\\n\")\n    # Integer with Arabic‑Indic digit zero in a hex literal\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 0x1\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit zero after decimal point\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1.\\u0660\\n\")\n    # Floating point with Arabic‑Indic digit one in exponent\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1e\\u0661\\n\")\n    # Integer with Fullwidth digit zero\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\uff10\\n\")\n\n    # Whitespace characters that are not allowed by TOML spec\n    # (only space and tab are permitted after a value).\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\v\\n\")\n    with pytest.raises(ParseError):\n        tomlkit.parse(\"x = 1\\f\\n\")\n"
+  },
+  {
+   "t": 807.05,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 807.09,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 807.17,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 807.85,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 859.98,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "_parse_number",
+    "path": "tomlkit/parser.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 860.02,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "tomlkit/parser.py:512:            item = self._parse_number(raw, trivia)\ntomlkit/parser.py:592:            item = self._parse_number(raw, trivia)\ntomlkit/parser.py:743:    def _parse_number(self, raw: str, trivia: Trivia) -> Item | None:\n"
+  },
+  {
+   "t": 872.87,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "path": "tomlkit/parser.py",
+    "start": 730,
+    "end": 780
+   },
+   "thought": ""
+  },
+  {
+   "t": 872.91,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "tomlkit/parser.py, lines 730 to 780 of 1312\n  730                  expect_key = False\n  731                  continue\n  732  \n  733              if self._current != \",\":\n  734                  raise self.parse_error(UnexpectedCharError, self._current)\n  735  \n  736              elems.add(Whitespace(\",\"))\n  737              # consume comma, EOF here is an issue (middle of inline table)\n  738              self.inc(exception=UnexpectedEofError)\n  739              expect_key = True\n  740  \n  741          return InlineTable(elems, Trivia())\n  742  \n  743      def _parse_number(self, raw: str, trivia: Trivia) -> Item | None:\n  744          # Leading zeros are not allowed\n  745          sign = \"\"\n  746          if raw.startswith((\"+\", \"-\")):\n  747              sign = raw[0]\n  748              raw = raw[1:]\n  749  \n  750          if len(raw) > 1 and (\n  751              (\n  752                  raw.startswith(\"0\")\n  753                  and not raw.startswith((\"0.\", \"0o\", \"0x\", \"0b\", \"0e\", \"0E\"))\n  754              )\n  755              or (sign and raw.startswith(\".\"))\n  756          ):\n  757              return None\n  758  \n  759          if raw.startswith((\"0o\", \"0x\", \"0b\")) and sign:\n  760              return None\n  761  \n  762          digits = \"[0-9]\"\n  763          base = 10\n  764          if raw.startswith(\"0b\"):\n  765              digits = \"[01]\"\n  766              base = 2\n  767          elif raw.startswith(\"0o\"):\n  768              digits = \"[0-7]\"\n  769              base = 8\n  770          elif raw.startswith(\"0x\"):\n  771              digits = \"[0-9a-f]\"\n  772           "
+  },
+  {
+   "t": 915.11,
+   "kind": "tool",
+   "step": 3,
+   "tool": "read_file",
+   "args": {
+    "path": "tomlkit/parser.py",
+    "start": 780,
+    "end": 860
+   },
+   "thought": ""
+  },
+  {
+   "t": 915.15,
+   "kind": "result",
+   "step": 3,
+   "tool": "read_file",
+   "ok": true,
+   "text": "tomlkit/parser.py, lines 780 to 860 of 1312\n  780          # Special float values must be lowercase in the original token.\n  781          if clean in (\"inf\", \"nan\") and raw != clean:\n  782              return None\n  783  \n  784          if clean.endswith(\".\") or (\n  785              not clean.startswith(\"0x\") and clean.split(\"e\", 1)[0].endswith(\".\")\n  786          ):\n  787              return None\n  788  \n  789          try:\n  790              return Integer(int(sign + clean, base), trivia, sign + raw)\n  791          except ValueError:\n  792              pass\n  793  \n  794          # Only fall back to float for an actual float literal (a fractional\n  795          # dot, a base-10 exponent, or inf/nan). A decimal integer whose digit\n  796          # count exceeds Python's int-from-string conversion limit also raises\n  797          # ValueError above; it must be rejected, not silently coerced to inf.\n  798          if base == 10 and (\".\" in clean or \"e\" in clean or clean in (\"inf\", \"nan\")):\n  799              try:\n  800                  return Float(float(sign + clean), trivia, sign + raw)\n  801              except ValueError:\n  802                  return None\n  803  \n  804          return None\n  805  \n  806      def _parse_literal_string(self) -> String:\n  807          with self._state:\n  808              return self._parse_string(StringType.SLL)\n  809  \n  810      def _parse_basic_string(self) -> String:\n  811          with self._state:\n  812              return self._parse_string(StringType.SLB)\n  813  \n  814      def _parse_escaped_char(self, multiline: bool) -> str:\n  8"
+  },
+  {
+   "t": 1012.78,
+   "kind": "tool",
+   "step": 4,
+   "tool": "search",
+   "args": {
+    "query": "_parse_value",
+    "path": "tomlkit/parser.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 1012.82,
+   "kind": "result",
+   "step": 4,
+   "tool": "search",
+   "ok": true,
+   "text": "tomlkit/parser.py:389:        val = self._parse_value()\ntomlkit/parser.py:479:    def _parse_value(self) -> Item:\ntomlkit/parser.py:662:            # array) would otherwise call _parse_value() only for it to raise\ntomlkit/parser.py:667:                elems.append(self._parse_value())\n"
+  },
+  {
+   "t": 1141.5,
+   "kind": "tool",
+   "step": 5,
+   "tool": "search",
+   "args": {
+    "query": "class ParseError",
+    "path": "tomlkit"
+   },
+   "thought": ""
+  },
+  {
+   "t": 1141.54,
+   "kind": "result",
+   "step": 5,
+   "tool": "search",
+   "ok": true,
+   "text": "tomlkit/exceptions.py:10:class ParseError(ValueError, TOMLKitError):\n"
+  },
+  {
+   "t": 1314.61,
+   "kind": "tool",
+   "step": 6,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# These test cases use non‑ASCII decimal digits inside numeric literals.\n# According to the TOML spec, only ASCII digits are allowed. The current\n# implementation incorrectly accepts the Unicode digits and silently\n# converts them to the corresponding value. The tests assert that a\n# ParseError should be raised.\n\n@pytest.mark.parametrize(\n    \"source\",\n    [\n        \"x = 1\\u0660\",       # Arabic‑Indic digit zero\n        \"x = 0x1\\u0660\",     # hex with Arabic‑Indic digit zero\n        \"x = 1.\\u0660\",      # float with Arabic‑Indic digit zero\n        \"x = 1e\\u0661\",      # exponent with Arabic‑Indic digit one\n        \"x = 1 …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 1315.32,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:24: in test_non_ascii_digits_in_numbers_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>",
+   "code": "import pytest\nimport tomlkit\nfrom tomlkit.exceptions import ParseError\n\n# These test cases use non‑ASCII decimal digits inside numeric literals.\n# According to the TOML spec, only ASCII digits are allowed. The current\n# implementation incorrectly accepts the Unicode digits and silently\n# converts them to the corresponding value. The tests assert that a\n# ParseError should be raised.\n\n@pytest.mark.parametrize(\n    \"source\",\n    [\n        \"x = 1\\u0660\",       # Arabic‑Indic digit zero\n        \"x = 0x1\\u0660\",     # hex with Arabic‑Indic digit zero\n        \"x = 1.\\u0660\",      # float with Arabic‑Indic digit zero\n        \"x = 1e\\u0661\",      # exponent with Arabic‑Indic digit one\n        \"x = 1\\uff10\",       # Fullwidth digit zero\n    ],\n)\ndef test_non_ascii_digits_in_numbers_are_rejected(source):\n    # The parser should raise a ParseError rather than silently converting\n    # the value to a different integer/float.\n    with pytest.raises(ParseError):\n        tomlkit.parse(source).unwrap()\n"
+  },
+  {
+   "t": 1644.66,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 1644.7,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 1644.7,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 1646.12,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 1646.51,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1647.57,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 1647.57,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 1649.0,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:19: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 1649.4,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:24: in test_non_ascii_digits_in_numbers_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 1652.37,
+   "kind": "suite",
+   "broke": [
+    "tests.test_api::test_load_from_file_object[0.5.0]",
+    "tests.test_api::test_original_string_and_dumped_string_are_equal[0.5.0]",
+    "tests.test_api::test_parse_can_parse_valid_toml_files[0.5.0]",
+    "tests.test_api::test_parsed_document_are_properly_json_representable[0.5.0]",
+    "tests.test_items::test_hex_octal_and_bin_integers_are_supported",
+    "tests.test_items::test_inf_and_nan_are_supported",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[+inf-inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[+nan-nan]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[-inf--inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[-nan-nan]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[inf-inf]",
+    "tests.test_parser::test_parser_preserves_valid_numeric_literals[nan-nan]",
+    "tests.test_toml_document::test_toml_document_with_dotted_keys",
+    "tests.test_toml_document::test_toml_document_with_dotted_keys_inside_table"
+   ],
+   "review": [],
+   "kept": 795
+  },
+  {
+   "t": 1652.37,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 1653.8,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 1654.2,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1655.25,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 1655.25,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 1656.68,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 1657.08,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 1658.13,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 1658.21,
+   "kind": "attempt",
+   "n": 3
+  },
+  {
+   "t": 1658.94,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 1688.97,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "query": "_parse_number",
+    "path": "tomlkit/parser.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 1689.02,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "tomlkit/parser.py:512:            item = self._parse_number(raw, trivia)\ntomlkit/parser.py:592:            item = self._parse_number(raw, trivia)\ntomlkit/parser.py:743:    def _parse_number(self, raw: str, trivia: Trivia) -> Item | None:\n"
+  },
+  {
+   "t": 1704.01,
+   "kind": "tool",
+   "step": 2,
+   "tool": "search",
+   "args": {
+    "query": "def _parse_number",
+    "path": "tomlkit/parser.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 1704.05,
+   "kind": "result",
+   "step": 2,
+   "tool": "search",
+   "ok": true,
+   "text": "tomlkit/parser.py:743:    def _parse_number(self, raw: str, trivia: Trivia) -> Item | None:\n"
+  },
+  {
+   "t": 1713.07,
+   "kind": "tool",
+   "step": 3,
+   "tool": "read_file",
+   "args": {
+    "path": "tomlkit/parser.py",
+    "start": 730,
+    "end": 800
+   },
+   "thought": ""
+  },
+  {
+   "t": 1713.11,
+   "kind": "result",
+   "step": 3,
+   "tool": "read_file",
+   "ok": true,
+   "text": "tomlkit/parser.py, lines 730 to 800 of 1312\n  730                  expect_key = False\n  731                  continue\n  732  \n  733              if self._current != \",\":\n  734                  raise self.parse_error(UnexpectedCharError, self._current)\n  735  \n  736              elems.add(Whitespace(\",\"))\n  737              # consume comma, EOF here is an issue (middle of inline table)\n  738              self.inc(exception=UnexpectedEofError)\n  739              expect_key = True\n  740  \n  741          return InlineTable(elems, Trivia())\n  742  \n  743      def _parse_number(self, raw: str, trivia: Trivia) -> Item | None:\n  744          # Leading zeros are not allowed\n  745          sign = \"\"\n  746          if raw.startswith((\"+\", \"-\")):\n  747              sign = raw[0]\n  748              raw = raw[1:]\n  749  \n  750          if len(raw) > 1 and (\n  751              (\n  752                  raw.startswith(\"0\")\n  753                  and not raw.startswith((\"0.\", \"0o\", \"0x\", \"0b\", \"0e\", \"0E\"))\n  754              )\n  755              or (sign and raw.startswith(\".\"))\n  756          ):\n  757              return None\n  758  \n  759          if raw.startswith((\"0o\", \"0x\", \"0b\")) and sign:\n  760              return None\n  761  \n  762          digits = \"[0-9]\"\n  763          base = 10\n  764          if raw.startswith(\"0b\"):\n  765              digits = \"[01]\"\n  766              base = 2\n  767          elif raw.startswith(\"0o\"):\n  768              digits = \"[0-7]\"\n  769              base = 8\n  770          elif raw.startswith(\"0x\"):\n  771              digits = \"[0-9a-f]\"\n  772           "
+  },
+  {
+   "t": 1822.03,
+   "kind": "tool",
+   "step": 4,
+   "tool": "search",
+   "args": {
+    "query": "_parse_number",
+    "path": "tomlkit/parser.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 1822.08,
+   "kind": "result",
+   "step": 4,
+   "tool": "search",
+   "ok": true,
+   "text": "tomlkit/parser.py:512:            item = self._parse_number(raw, trivia)\ntomlkit/parser.py:592:            item = self._parse_number(raw, trivia)\ntomlkit/parser.py:743:    def _parse_number(self, raw: str, trivia: Trivia) -> Item | None:\n"
+  },
+  {
+   "t": 2020.94,
+   "kind": "tool",
+   "step": 5,
+   "tool": "write_test",
+   "args": {
+    "code": "import tomlkit\nimport pytest\n\n# Test that non‑ASCII decimal digits inside numbers are rejected by the parser.\n# The current implementation silently accepts them and converts them via\n# Python's int()/float(), producing wrong values.  The test asserts that the\n# parsed value is *not* what the conversion yields, causing a failure until the\n# bug is fixed.\n\n@pytest.mark.parametrize(\n    \"src,expected\",\n    [\n        # Arabic‑Indic zero after a decimal digit\n        (\"x = 1\\u0660\\n\", 10),\n        # Hex with Arabic‑Indic zero\n        (\"x = 0x1\\u0660\\n\", 16),\n        # Floating point with Arabic‑Indic zero after a decimal point\n        (\"x = 1.\\u0660\\n\", 1.0),\n        # Exponent with Arabic‑Indic  …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 2021.65,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "The test passes on the unfixed code, so it does not show the bug.",
+   "detail": ".....                                                                    [100%]\n----------------- generated xml file: /tmp/work/aux/repro.xml ------------------\n5 passed in 0.02s\n",
+   "code": "import tomlkit\nimport pytest\n\n# Test that non‑ASCII decimal digits inside numbers are rejected by the parser.\n# The current implementation silently accepts them and converts them via\n# Python's int()/float(), producing wrong values.  The test asserts that the\n# parsed value is *not* what the conversion yields, causing a failure until the\n# bug is fixed.\n\n@pytest.mark.parametrize(\n    \"src,expected\",\n    [\n        # Arabic‑Indic zero after a decimal digit\n        (\"x = 1\\u0660\\n\", 10),\n        # Hex with Arabic‑Indic zero\n        (\"x = 0x1\\u0660\\n\", 16),\n        # Floating point with Arabic‑Indic zero after a decimal point\n        (\"x = 1.\\u0660\\n\", 1.0),\n        # Exponent with Arabic‑Indic one\n        (\"x = 1e\\u0661\\n\", 10.0),\n        # Full‑width zero after a decimal digit\n        (\"x = 1\\uff10\\n\", 10),\n    ],\n)\ndef test_non_ascii_digits_in_numbers(src, expected):\n    # The parser currently converts the Unicode digit to the expected\n    # numeric value.  The correct behaviour is to reject the token.  We\n    # intentionally assert that the value *is* equal to the incorrect\n    # conversion, which will fail until the bug is fixed.\n    value = tomlkit.parse(src).unwrap()[\"x\"]\n    assert value == expected\n"
+  },
+  {
+   "t": 2124.95,
+   "kind": "tool",
+   "step": 6,
+   "tool": "run_python",
+   "args": {
+    "code": "import tomlkit\nprint(tomlkit.parse('x = 1\\u0660\\n').unwrap())\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 2125.22,
+   "kind": "result",
+   "step": 6,
+   "tool": "run_python",
+   "ok": true,
+   "text": "exit code 0\n{'x': 10}\n"
+  },
+  {
+   "t": 2177.35,
+   "kind": "tool",
+   "step": 7,
+   "tool": "search",
+   "args": {
+    "query": "def _parse_item",
+    "path": "tomlkit/parser.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 2177.39,
+   "kind": "result",
+   "step": 7,
+   "tool": "search",
+   "ok": true,
+   "text": "tomlkit/parser.py:252:    def _parse_item(self) -> tuple[Key | None, Item] | None:\n"
+  },
+  {
+   "t": 2214.52,
+   "kind": "tool",
+   "step": 8,
+   "tool": "run_python",
+   "args": {
+    "code": "import tomlkit\ntry:\n    tomlkit.parse('x = 1\\u0660\\n')\nexcept Exception as e:\n    print(type(e), e)\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 2214.79,
+   "kind": "result",
+   "step": 8,
+   "tool": "run_python",
+   "ok": true,
+   "text": "exit code 0\n"
+  },
+  {
+   "t": 2303.31,
+   "kind": "tool",
+   "step": 9,
+   "tool": "search",
+   "args": {
+    "query": "UnexpectedCharError",
+    "path": "tomlkit"
+   },
+   "thought": ""
+  },
+  {
+   "t": 2303.35,
+   "kind": "result",
+   "step": 9,
+   "tool": "search",
+   "ok": true,
+   "text": "tomlkit/api.py:17:from tomlkit.exceptions import UnexpectedCharError\ntomlkit/api.py:315:        raise parser.parse_error(UnexpectedCharError, char=parser._current)\ntomlkit/api.py:333:        raise parser.parse_error(UnexpectedCharError, char=parser._current)\ntomlkit/exceptions.py:112:class UnexpectedCharError(ParseError):\ntomlkit/parser.py:26:from tomlkit.exceptions import UnexpectedCharError\ntomlkit/parser.py:337:                raise self.parse_error(UnexpectedCharError, c)\ntomlkit/parser.py:377:                    raise self.parse_error(UnexpectedCharError, \"=\")\ntomlkit/parser.py:381:            raise self.parse_error(UnexpectedCharError, self._current)\ntomlkit/parser.py:453:            raise self.parse_error(UnexpectedCharError, key_str._t.value)\ntomlkit/parser.py:598:            raise self.parse_error(UnexpectedCharError, c)\ntomlkit/parser.py:663:            # UnexpectedCharError immediately -- and building that discarded\ntomlkit/parser.py:688:            raise self.parse_error(UnexpectedCharError, self._current)\ntomlkit/parser.py:727:                    raise self.parse_error(UnexpectedCharError, self._current)\ntomlkit/parser.py:734:                raise self.parse_error(UnexpectedCharError, self._current)\ntomlkit/parser.py:1039:            raise self.parse_error(UnexpectedCharError, self._current)\ntomlkit/parser.py:1067:                raise self.parse_error(UnexpectedCharError, self._current)\ntomlkit/source.py:6:from tomlkit.exceptions import UnexpectedCharError\ntomlkit/source.py:205:            raise self.parse_error(UnexpectedCharError, self.current)\n"
+  },
+  {
+   "t": 2445.07,
+   "kind": "tool",
+   "step": 10,
+   "tool": "write_test",
+   "args": {
+    "code": "import tomlkit\nimport pytest\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# These inputs contain non‑ASCII decimal digits.  The TOML spec forbids\n# such digits, so a correctly functioning parser should raise\n# UnexpectedCharError.  The current implementation silently accepts\n# them and converts them via Python's int/float, yielding wrong values.\n# The test asserts that an exception is raised – it will fail until the\n# bug is fixed.\n\n@pytest.mark.parametrize(\n    \"src\",\n    [\n        \"x = 1\\u0660\\n\",  # Arabic‑Indic zero after a decimal digit\n        \"x = 0x1\\u0660\\n\",  # Hex with Arabic‑Indic zero\n        \"x = 1.\\u0660\\n\",  # Floating point with Arabic‑Indic zero after dot\n        \"x  …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 2445.78,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>\ntest_goldseam_repro.py:23: in test_non_ascii_digits_raise_error\n    with pytest.raises(UnexpectedCharError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.UnexpectedCharError'>",
+   "code": "import tomlkit\nimport pytest\nfrom tomlkit.exceptions import UnexpectedCharError\n\n# These inputs contain non‑ASCII decimal digits.  The TOML spec forbids\n# such digits, so a correctly functioning parser should raise\n# UnexpectedCharError.  The current implementation silently accepts\n# them and converts them via Python's int/float, yielding wrong values.\n# The test asserts that an exception is raised – it will fail until the\n# bug is fixed.\n\n@pytest.mark.parametrize(\n    \"src\",\n    [\n        \"x = 1\\u0660\\n\",  # Arabic‑Indic zero after a decimal digit\n        \"x = 0x1\\u0660\\n\",  # Hex with Arabic‑Indic zero\n        \"x = 1.\\u0660\\n\",  # Floating point with Arabic‑Indic zero after dot\n        \"x = 1e\\u0661\\n\",  # Exponent with Arabic‑Indic one\n        \"x = 1\\uff10\\n\",  # Full‑width zero after a decimal digit\n    ],\n)\ndef test_non_ascii_digits_raise_error(src):\n    with pytest.raises(UnexpectedCharError):\n        tomlkit.parse(src)\n"
+  },
+  {
+   "t": 2548.88,
+   "kind": "review",
+   "changed": false
+  },
+  {
+   "t": 2548.92,
+   "kind": "attempt_end",
+   "n": 3,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 2548.92,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 2550.85,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 2551.25,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 2551.79,
+   "kind": "exam",
+   "test": 3,
+   "ok": false,
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6\ntest_goldseam_repro.py:24: in test_non_ascii_digits_raise_error\n    tomlkit.parse(src)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:187: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:596: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6"
+  },
+  {
+   "t": 2552.86,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 2552.86,
+   "kind": "fix",
+   "name": "attempt-2"
+  },
+  {
+   "t": 2554.76,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 2555.16,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 2555.7,
+   "kind": "exam",
+   "test": 3,
+   "ok": false,
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6\ntest_goldseam_repro.py:24: in test_non_ascii_digits_raise_error\n    tomlkit.parse(src)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:187: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:596: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6"
+  },
+  {
+   "t": 2556.76,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 2556.76,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 2558.67,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>\ntest_goldseam_repro.py:30: in test_non_ascii_digits_are_rejected\n    with pytest.raises(ParseError):\nE   Failed: DID NOT RAISE <class 'tomlkit.exceptions.ParseError'>"
+  },
+  {
+   "t": 2559.07,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 2559.61,
+   "kind": "exam",
+   "test": 3,
+   "ok": false,
+   "detail": "tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6\ntest_goldseam_repro.py:24: in test_non_ascii_digits_raise_error\n    tomlkit.parse(src)\n../../repo/tomlkit/api.py:108: in parse\n    return Parser(string).parse()\n../../repo/tomlkit/parser.py:187: in parse\n    item = self._parse_item()\n../../repo/tomlkit/parser.py:292: in _parse_item\n    return self._parse_key_value(True)\n../../repo/tomlkit/parser.py:389: in _parse_key_value\n    val = self._parse_value()\n../../repo/tomlkit/parser.py:596: in _parse_value\n    raise self.parse_error(InvalidNumberError)\nE   tomlkit.exceptions.InvalidNumberError: Invalid number at line 1 col 6"
+  },
+  {
+   "t": 2560.68,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 809
+  },
+  {
+   "t": 2560.68,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "fails",
+   "reason": "2 of the 3 separate tests of the bug still fail with the fix applied."
+  },
+  {
+   "t": 2560.68,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "fails",
+   "reason": "14 of the project's tests passed before the fix and fail with it."
+  },
+  {
+   "t": 2560.68,
+   "kind": "report",
+   "name": "attempt-2",
+   "verdict": "fails",
+   "reason": "2 of the 3 separate tests of the bug still fail with the fix applied."
+  },
+  {
+   "t": 2560.68,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "fails",
+   "reason": "2 of the 3 separate tests of the bug still fail with the fix applied."
+  }
+ ],
+ "case": "tomlkit-727",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": false,
+   "claimed": false
+  },
+  "attempt-2": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-3": {
+   "right": true,
+   "claimed": true
+  }
+ }
+}

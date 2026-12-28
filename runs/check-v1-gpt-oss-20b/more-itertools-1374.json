@@ -1,0 +1,417 @@
+{
+ "mode": "check",
+ "issue": {
+  "repo": "more-itertools/more-itertools",
+  "number": 1374,
+  "title": "Slicing seekable.elements() raises TypeError with a bounded cache",
+  "body": "`seekable.elements()` returns a `SequenceView`, which documents slice access. Adding a cache limit breaks that access even for items still in the cache.\n\n```python\nfrom more_itertools import seekable\n\nit = seekable(range(4), maxlen=3)\nlist(it)\nhistory = it.elements()\nprint(list(history))  # [1, 2, 3]\nprint(history[1:])    # TypeError: sequence index must be integer, not 'slice'\n```\n\nI expected the last line to return `[2, 3]`. The bounded cache uses a deque, and the view forwards the slice directly to it. Reproduced on master with Python 3.14.7.\r\n",
+  "url": "https://github.com/more-itertools/more-itertools/issues/1374",
+  "base": "b891e1ff2f13d33dad577a6c99f17044712e6db3",
+  "state": "closed"
+ },
+ "model": "gpt-oss-20b",
+ "provider": "local",
+ "finished": "2026-12-25T16:45:22+00:00",
+ "exams": [
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import more_itertools\n\n\ndef test_seekable_elements_slice():\n    it = more_itertools.seekable(range(4), maxlen=3)\n    list(it)  # exhaust to fill cache\n    history = it.elements()\n    # The underlying cache should hold the last three elements\n    assert list(history) == [1, 2, 3]\n    # Slicing the view should return the expected slice of cached items\n    assert history[1:] == [2, 3]\n",
+   "evidence": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+   "steps": 2,
+   "seconds": 133.5,
+   "n": 1,
+   "judge": null
+  },
+  {
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug.",
+   "patch": "",
+   "test": "import pytest\nfrom more_itertools import seekable\n\n\ndef test_seekable_elements_slice_with_bounded_cache():\n    it = seekable(range(4), maxlen=3)\n    # consume all items to fill cache\n    list(it)\n    history = it.elements()\n    # Expect slicing to work and return the cached items [1, 2, 3] sliced from index 1\n    assert history[1:] == [2, 3]\n",
+   "evidence": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice_with_bounded_cache\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+   "steps": 1,
+   "seconds": 28.8,
+   "n": 2,
+   "judge": null
+  }
+ ],
+ "reports": {
+  "maintainers": {
+   "verdict": "fails",
+   "reason": "2 separate tests of the bug still fail with the fix applied.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import more_itertools\n\n\ndef test_seekable_elements_slice():\n    it = more_itertools.seekable(range(4), maxlen=3)\n    list(it)  # exhaust to fill cache\n    history = it.elements()\n    # The underlying cache should hold the last three elements\n    assert list(history) == [1, 2, 3]\n    # Slicing the view should return the expected slice of cached items\n    assert history[1:] == [2, 3]\n",
+     "ok": false,
+     "before": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+     "after": "assert deque([2, 3]) == [2, 3]\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:11: in test_seekable_elements_slice\n    assert history[1:] == [2, 3]\nE   assert deque([2, 3]) == [2, 3]\nE     \nE     Use -v to get more diff",
+     "cases": {
+      "test_seekable_elements_slice": false
+     },
+     "gained": []
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom more_itertools import seekable\n\n\ndef test_seekable_elements_slice_with_bounded_cache():\n    it = seekable(range(4), maxlen=3)\n    # consume all items to fill cache\n    list(it)\n    history = it.elements()\n    # Expect slicing to work and return the cached items [1, 2, 3] sliced from index 1\n    assert history[1:] == [2, 3]\n",
+     "ok": false,
+     "before": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice_with_bounded_cache\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+     "after": "assert deque([2, 3]) == [2, 3]\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:11: in test_seekable_elements_slice_with_bounded_cache\n    assert history[1:] == [2, 3]\nE   assert deque([2, 3]) == [2, 3]\nE     \nE     Use -v to get more diff",
+     "cases": {
+      "test_seekable_elements_slice_with_bounded_cache": false
+     },
+     "gained": []
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  },
+  "attempt-1": {
+   "verdict": "fails",
+   "reason": "1 of the project's tests passed before the fix and fail with it.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import more_itertools\n\n\ndef test_seekable_elements_slice():\n    it = more_itertools.seekable(range(4), maxlen=3)\n    list(it)  # exhaust to fill cache\n    history = it.elements()\n    # The underlying cache should hold the last three elements\n    assert list(history) == [1, 2, 3]\n    # Slicing the view should return the expected slice of cached items\n    assert history[1:] == [2, 3]\n",
+     "ok": true,
+     "before": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+     "after": "",
+     "cases": {
+      "test_seekable_elements_slice": true
+     },
+     "gained": [
+      "test_seekable_elements_slice"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom more_itertools import seekable\n\n\ndef test_seekable_elements_slice_with_bounded_cache():\n    it = seekable(range(4), maxlen=3)\n    # consume all items to fill cache\n    list(it)\n    history = it.elements()\n    # Expect slicing to work and return the cached items [1, 2, 3] sliced from index 1\n    assert history[1:] == [2, 3]\n",
+     "ok": true,
+     "before": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice_with_bounded_cache\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+     "after": "",
+     "cases": {
+      "test_seekable_elements_slice_with_bounded_cache": true
+     },
+     "gained": [
+      "test_seekable_elements_slice_with_bounded_cache"
+     ]
+    }
+   ],
+   "broke": [
+    "tests.test_more.SequenceViewTests::test_slicing"
+   ],
+   "review": [],
+   "notes": [],
+   "detail": "AssertionError: [] != ()\ntests/test_more.py:3967: in test_slicing\n    self.assertEqual(view[i], seq[i])\nE   AssertionError: [] != ()"
+  },
+  "attempt-3": {
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 774 of the project's tests.",
+   "exams": [
+    {
+     "n": 1,
+     "code": "import more_itertools\n\n\ndef test_seekable_elements_slice():\n    it = more_itertools.seekable(range(4), maxlen=3)\n    list(it)  # exhaust to fill cache\n    history = it.elements()\n    # The underlying cache should hold the last three elements\n    assert list(history) == [1, 2, 3]\n    # Slicing the view should return the expected slice of cached items\n    assert history[1:] == [2, 3]\n",
+     "ok": true,
+     "before": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+     "after": "",
+     "cases": {
+      "test_seekable_elements_slice": true
+     },
+     "gained": [
+      "test_seekable_elements_slice"
+     ]
+    },
+    {
+     "n": 2,
+     "code": "import pytest\nfrom more_itertools import seekable\n\n\ndef test_seekable_elements_slice_with_bounded_cache():\n    it = seekable(range(4), maxlen=3)\n    # consume all items to fill cache\n    list(it)\n    history = it.elements()\n    # Expect slicing to work and return the cached items [1, 2, 3] sliced from index 1\n    assert history[1:] == [2, 3]\n",
+     "ok": true,
+     "before": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice_with_bounded_cache\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+     "after": "",
+     "cases": {
+      "test_seekable_elements_slice_with_bounded_cache": true
+     },
+     "gained": [
+      "test_seekable_elements_slice_with_bounded_cache"
+     ]
+    }
+   ],
+   "broke": [],
+   "review": [],
+   "notes": [],
+   "detail": ""
+  }
+ },
+ "seconds": 226.1,
+ "steps": 3,
+ "baseline_passed": 774,
+ "usage": {
+  "tokens_in": 6904,
+  "tokens_out": 900,
+  "tokens_cached": 4507,
+  "calls": 3,
+  "waited": 0,
+  "thinking": 160.1
+ },
+ "patches": {
+  "maintainers": "diff --git a/more_itertools/more.py b/more_itertools/more.py\nindex a4545e5..27114bf 100755\n--- a/more_itertools/more.py\n+++ b/more_itertools/more.py\n@@ -2984,8 +2984,15 @@ class SequenceView(Sequence):\n         if not isinstance(target, Sequence):\n             raise TypeError\n         self._target = target\n+        self._target_type = type(target)\n \n     def __getitem__(self, index):\n+        if isinstance(index, slice):\n+            return self._target_type(\n+                islice_extended(\n+                    self._target, index.start, index.stop, index.step\n+                )\n+            )\n         return self._target[index]\n \n     def __len__(self):\n",
+  "attempt-1": "diff --git a/more_itertools/more.py b/more_itertools/more.py\nindex a4545e5..ac186d2 100755\n--- a/more_itertools/more.py\n+++ b/more_itertools/more.py\n@@ -2986,6 +2986,18 @@ class SequenceView(Sequence):\n         self._target = target\n \n     def __getitem__(self, index):\n+        \"\"\"Return the item or slice from the underlying target.\n+\n+        ``deque`` instances, which are used as bounded caches in\n+        :class:`seekable`, do not support slice notation.  The original\n+        implementation forwarded the slice directly to the target, raising\n+        ``TypeError: sequence index must be integer, not 'slice'``.  The\n+        public API, and the documentation, promise that ``SequenceView``\n+        supports slicing.  To honour that contract we materialise the\n+        underlying sequence as a list for slice operations.\n+        \"\"\"\n+        if isinstance(index, slice):\n+            return list(self._target)[index]\n         return self._target[index]\n \n     def __len__(self):\n",
+  "attempt-3": "diff --git a/more_itertools/more.py b/more_itertools/more.py\nindex a4545e5..465c9b8 100755\n--- a/more_itertools/more.py\n+++ b/more_itertools/more.py\n@@ -2986,6 +2986,12 @@ class SequenceView(Sequence):\n         self._target = target\n \n     def __getitem__(self, index):\n+        if isinstance(index, slice):\n+            # Deques don't support slicing directly; convert to list\n+            if isinstance(self._target, deque):\n+                return list(self._target)[index]\n+            # For other sequences, preserve type (e.g., tuple)\n+            return type(self._target)(list(self._target))[index]\n         return self._target[index]\n \n     def __len__(self):\n"
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "more-itertools/more-itertools",
+   "number": 1374,
+   "title": "Slicing seekable.elements() raises TypeError with a bounded cache",
+   "body": "`seekable.elements()` returns a `SequenceView`, which documents slice access. Adding a cache limit breaks that access even for items still in the cache.\n\n```python\nfrom more_itertools import seekable\n\nit = seekable(range(4), maxlen=3)\nlist(it)\nhistory = it.elements()\nprint(list(history))  # [1, 2, 3]\nprint(history[1:])    # TypeError: sequence index must be integer, not 'slice'\n```\n\nI expected the last line to return `[2, 3]`. The bounded cache uses a deque, and the view forwards the slice directly to it. Reproduced on master with Python 3.14.7.\r\n",
+   "url": "https://github.com/more-itertools/more-itertools/issues/1374",
+   "base": "b891e1ff2f13d33dad577a6c99f17044712e6db3",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.71,
+   "kind": "files",
+   "files": [
+    {
+     "path": "more_itertools/more.py",
+     "lines": 5667
+    },
+    {
+     "path": "more_itertools/recipes.py",
+     "lines": 1617
+    },
+    {
+     "path": "more_itertools/__init__.py",
+     "lines": 6
+    }
+   ]
+  },
+  {
+   "t": 2.62,
+   "kind": "sealed"
+  },
+  {
+   "t": 21.34,
+   "kind": "baseline",
+   "passed": 774,
+   "failed": 0
+  },
+  {
+   "t": 21.43,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 21.83,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 108.82,
+   "kind": "tool",
+   "step": 1,
+   "tool": "read_file",
+   "args": {
+    "path": "more_itertools/__init__.py",
+    "start": 1,
+    "end": 200
+   },
+   "thought": ""
+  },
+  {
+   "t": 108.89,
+   "kind": "result",
+   "step": 1,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/__init__.py, lines 1 to 6 of 6\n    1  \"\"\"More routines for operating on iterables, beyond itertools\"\"\"\n    2  \n    3  from .more import *  # noqa\n    4  from .recipes import *  # noqa\n    5  \n    6  __version__ = '11.2.1'"
+  },
+  {
+   "t": 154.24,
+   "kind": "tool",
+   "step": 2,
+   "tool": "write_test",
+   "args": {
+    "code": "import more_itertools\n\n\ndef test_seekable_elements_slice():\n    it = more_itertools.seekable(range(4), maxlen=3)\n    list(it)  # exhaust to fill cache\n    history = it.elements()\n    # The underlying cache should hold the last three elements\n    assert list(history) == [1, 2, 3]\n    # Slicing the view should return the expected slice of cached items\n    assert history[1:] == [2, 3]\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 154.89,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+   "code": "import more_itertools\n\n\ndef test_seekable_elements_slice():\n    it = more_itertools.seekable(range(4), maxlen=3)\n    list(it)  # exhaust to fill cache\n    history = it.elements()\n    # The underlying cache should hold the last three elements\n    assert list(history) == [1, 2, 3]\n    # Slicing the view should return the expected slice of cached items\n    assert history[1:] == [2, 3]\n"
+  },
+  {
+   "t": 154.93,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 155.0,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 155.35,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 183.13,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import seekable\n\n\ndef test_seekable_elements_slice_with_bounded_cache():\n    it = seekable(range(4), maxlen=3)\n    # consume all items to fill cache\n    list(it)\n    history = it.elements()\n    # Expect slicing to work and return the cached items [1, 2, 3] sliced from index 1\n    assert history[1:] == [2, 3]\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 183.79,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "TypeError: sequence index must be integer, not 'slice'\ntest_goldseam_repro.py:11: in test_seekable_elements_slice_with_bounded_cache\n    assert history[1:] == [2, 3]\n           ^^^^^^^^^^^\n../../repo/more_itertools/more.py:2989: in __getitem__\n    return self._target[index]\n           ^^^^^^^^^^^^^^^^^^^\nE   TypeError: sequence index must be integer, not 'slice'",
+   "code": "import pytest\nfrom more_itertools import seekable\n\n\ndef test_seekable_elements_slice_with_bounded_cache():\n    it = seekable(range(4), maxlen=3)\n    # consume all items to fill cache\n    list(it)\n    history = it.elements()\n    # Expect slicing to work and return the cached items [1, 2, 3] sliced from index 1\n    assert history[1:] == [2, 3]\n"
+  },
+  {
+   "t": 183.82,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "proven",
+   "reason": "The test fails on the original code because of the bug."
+  },
+  {
+   "t": 183.82,
+   "kind": "fix",
+   "name": "maintainers"
+  },
+  {
+   "t": 185.09,
+   "kind": "exam",
+   "test": 1,
+   "ok": false,
+   "detail": "assert deque([2, 3]) == [2, 3]\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:11: in test_seekable_elements_slice\n    assert history[1:] == [2, 3]\nE   assert deque([2, 3]) == [2, 3]\nE     \nE     Use -v to get more diff"
+  },
+  {
+   "t": 185.42,
+   "kind": "exam",
+   "test": 2,
+   "ok": false,
+   "detail": "assert deque([2, 3]) == [2, 3]\n  \n  Use -v to get more diff\ntest_goldseam_repro.py:11: in test_seekable_elements_slice_with_bounded_cache\n    assert history[1:] == [2, 3]\nE   assert deque([2, 3]) == [2, 3]\nE     \nE     Use -v to get more diff"
+  },
+  {
+   "t": 194.52,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 774
+  },
+  {
+   "t": 194.52,
+   "kind": "fix",
+   "name": "attempt-1"
+  },
+  {
+   "t": 195.88,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 196.19,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 215.27,
+   "kind": "suite",
+   "broke": [
+    "tests.test_more.SequenceViewTests::test_slicing"
+   ],
+   "review": [],
+   "kept": 773
+  },
+  {
+   "t": 215.27,
+   "kind": "fix",
+   "name": "attempt-3"
+  },
+  {
+   "t": 216.58,
+   "kind": "exam",
+   "test": 1,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 216.91,
+   "kind": "exam",
+   "test": 2,
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "t": 226.06,
+   "kind": "suite",
+   "broke": [],
+   "review": [],
+   "kept": 774
+  },
+  {
+   "t": 226.06,
+   "kind": "report",
+   "name": "maintainers",
+   "verdict": "fails",
+   "reason": "2 separate tests of the bug still fail with the fix applied."
+  },
+  {
+   "t": 226.06,
+   "kind": "report",
+   "name": "attempt-1",
+   "verdict": "fails",
+   "reason": "1 of the project's tests passed before the fix and fail with it."
+  },
+  {
+   "t": 226.06,
+   "kind": "report",
+   "name": "attempt-3",
+   "verdict": "holds",
+   "reason": "2 separate tests of the bug pass with the fix, and so do 774 of the project's tests."
+  }
+ ],
+ "case": "more-itertools-1374",
+ "truth": {
+  "maintainers": {
+   "right": true,
+   "claimed": true
+  },
+  "attempt-1": {
+   "right": false,
+   "claimed": false
+  },
+  "attempt-3": {
+   "right": false,
+   "claimed": false
+  }
+ }
+}

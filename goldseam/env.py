@@ -1,4 +1,4 @@
-"""Loads .env.local for local use. Values already in the environment win."""
+"""Loads .env.local and .env for local use. Values already in the environment win."""
 
 from __future__ import annotations
 
@@ -6,8 +6,12 @@ import os
 from pathlib import Path
 
 
-def load(path: str = ".env.local") -> None:
-    file = Path(path)
+def load(*paths: str) -> None:
+    for path in paths or (".env.local", ".env"):
+        _load(Path(path))
+
+
+def _load(file: Path) -> None:
     if not file.is_file():
         return
     for line in file.read_text().splitlines():
