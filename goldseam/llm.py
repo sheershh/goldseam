@@ -22,6 +22,9 @@ class Provider:
     context_tokens: int = 20_000
     reply_tokens: int = 4096
     per_minute: int = 0  # requests; 0 means no limit worth pacing for
+    second_model: str | None = None  # makes every other attempt, on a daily limit of its own
+    steps: int = 32
+    failed_checks: int = 0  # an attempt stops after this many; 0 means never
 
 
 PROVIDERS = {
@@ -39,6 +42,10 @@ PROVIDERS = {
         context_tokens=4500,
         reply_tokens=2000,
         per_minute=10,
+        second_model="openai/gpt-oss-20b",
+        # In the recorded runs no attempt that worked needed more than 26 steps or failed more than one check.
+        steps=26,
+        failed_checks=3,
     ),
     "openrouter": Provider("https://openrouter.ai/api/v1", "OPENROUTER_API_KEY", "openrouter/free"),
 }
@@ -151,6 +158,8 @@ class LLM:
                     self.thinking += time.monotonic() - began
                     return res.json()
                 last = f"HTTP {res.status_code}: {res.text[:300]}"
+                if "tool_use_failed" in res.text and attempt < 2:
+                    continue  # Groq refuses a reply whose tool call is malformed; the next one is usually fine
                 if res.status_code not in (408, 429) and res.status_code < 500:
                     break
                 wait = res.headers.get("retry-after", "")

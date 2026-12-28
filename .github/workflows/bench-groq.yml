@@ -1,0 +1,36 @@
+# Runs the benchmark on Groq's free plan, one case at a time because every case shares the daily limit.
+# A case cut short by that limit is not scored; start it again on another day.
+name: bench-groq
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Case ids separated by spaces
+        default: python-dotenv-699 more-itertools-1358 cachetools-440 more-itertools-1308 inflect-242
+permissions:
+  contents: read
+concurrency: bench-groq
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: docker pull -q ghcr.io/astral-sh/uv:python3.13-bookworm
+      - name: Run the agent
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CASES: ${{ inputs.cases }}
+        run: |
+          for case in $CASES; do
+            uv run goldseam --provider groq --sandbox docker bench "$case" --out runs/groq-two-models || { code=$?; break; }
+          done
+          exit "${code:-0}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: runs-groq-${{ github.run_id }}
+          path: runs/groq-two-models
+          retention-days: 30
