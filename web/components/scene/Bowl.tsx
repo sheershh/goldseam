@@ -16,7 +16,7 @@ export default function Bowl({ shared }: { shared: Shared }) {
   const parts = useMemo(() => {
     const bowl = buildBowl(seed, 26, 0.055);
     const order = bowl.shards.map((_, i) => i).sort((a, b) => bowl.shards[b].area - bowl.shards[a].area);
-    const clay = new THREE.MeshStandardMaterial({ color: 0x8d7f70, roughness: 0.95, side: THREE.DoubleSide });
+    const clay = new THREE.MeshStandardMaterial({ color: 0xd8ccb4, roughness: 0.95, side: THREE.DoubleSide });
     const impact = new THREE.Vector3(...bowl.impact);
     const shards = order.map((i, rank) => {
       const s = bowl.shards[i];

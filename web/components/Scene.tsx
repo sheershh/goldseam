@@ -59,7 +59,7 @@ function Studio({ shared }: { shared: Shared }) {
   return (
     <>
       <directionalLight ref={sun} position={[-4, 6, 3]} color="#fff2dc" />
-      <directionalLight ref={moon} position={[3, 3.5, -5]} color="#bcd0ff" intensity={0} />
+      <directionalLight ref={moon} position={[3, 3.5, -5]} color="#dfeadb" intensity={0} />
       <pointLight ref={lamp} color="#ffe2b8" intensity={0} distance={5} />
       <pointLight ref={fire} color="#ff8a2a" intensity={0} distance={6} />
     </>
