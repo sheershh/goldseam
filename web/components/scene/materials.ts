@@ -42,7 +42,7 @@ export function glazeUniforms({ dusk, lamp }: Pick<Shared, "dusk" | "lamp">) {
   };
 }
 
-/** The halos of yohen tenmoku, the rarest of the black tea bowls: pale spots, each inside a ring of blue and violet. */
+/** Small flecks of old gold, each in a faint jade ring, after the halos of yohen tenmoku tea bowls. */
 const YOHEN = /* glsl */ `
 vec3 h33(vec3 p) { return fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))) * 43758.5453); }
 vec4 yohen(vec3 p, float turn) {
@@ -51,19 +51,19 @@ vec4 yohen(vec3 p, float turn) {
   for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
     vec3 g = vec3(float(x), float(y), float(z)), r = h33(i + g);
     if (r.x < 0.4 + 0.45 * smoothstep(0.42, 0.6, fbm(p * 1.7 + 11.0))) continue;
-    float size = 0.1 + 0.36 * r.y * r.y * r.y, d = length(g + 0.15 + 0.7 * h33(i + g + 9.0) - f) / size;
+    float size = 0.05 + 0.13 * r.y * r.y * r.y, d = length(g + 0.15 + 0.7 * h33(i + g + 9.0) - f) / size;
     float ring = smoothstep(0.62, 0.95, d) * smoothstep(2.1, 1.0, d);
     float hue = d * 0.9 + turn * 1.5 + r.z * 0.7;
-    col += ring * mix(mix(vec3(0.03, 0.15, 0.72), vec3(0.06, 0.5, 0.62), smoothstep(0.9, 0.2, hue - 0.7)), vec3(0.2, 0.09, 0.62), smoothstep(1.3, 2.4, hue));
+    col += ring * mix(mix(vec3(0.10, 0.22, 0.12), vec3(0.62, 0.44, 0.15), smoothstep(0.9, 0.2, hue - 0.7)), vec3(0.02, 0.16, 0.10), smoothstep(1.3, 2.4, hue));
     spot = max(spot, smoothstep(0.85, 0.55, d));
   }
   return vec4(col, spot);
 }`;
 
-/** Tenmoku glaze: near black, rust where it breaks, blue halos inside, and gold lettering cut into the outside. */
+/** Emerald glaze: deep green, brighter where it pools, gold flecks inside, and gold lettering cut into the outside. */
 export function glazeMaterial(uniforms: GlazeUniforms) {
   const m = new THREE.MeshPhysicalMaterial({
-    color: 0x131415, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.16, iridescence: 0.55, iridescenceIOR: 1.7,
+    color: 0x0a2a20, roughness: 0.34, clearcoat: 0.7, clearcoatRoughness: 0.16, iridescence: 0.18, iridescenceIOR: 1.7,
     iridescenceThicknessMinimum: 180, iridescenceThicknessMaximum: 420, side: THREE.DoubleSide,
   });
   m.onBeforeCompile = (s) => {
@@ -80,16 +80,16 @@ export function glazeMaterial(uniforms: GlazeUniforms) {
         ${YOHEN}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         float cloud = fbm(vObj * 2.3 + 4.0), grit = vnoise(vObj * 60.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.105, 0.036, 0.018), smoothstep(0.5, 0.74, cloud) * 0.85);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.115, 0.108), smoothstep(0.82, 0.95, grit) * 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.075, 0.052), smoothstep(0.5, 0.74, cloud) * 0.85);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.15, 0.09), smoothstep(0.82, 0.95, grit) * 0.6);
         gIn = smoothstep(-0.05, 0.25, vIn);
         gYohen = yohen(vObj, 1.0 - abs(dot(normalize(vViewPosition), normalize(vNormal)))) * mix(0.16, 1.0, gIn);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.36, 0.33), gYohen.a * 0.6);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.47, 0.20), gYohen.a * 0.75);
         vec2 cell = vec2(dot(vObj - uMid, uSide), -dot(vObj - uMid, uUp)) / max(uHalf, 0.001) * 0.5 + 0.5;
         vec2 uv = (uCell + cell) / vec2(${COLS}.0, ${ROWS}.0);
         vec2 inside = step(vec2(0.012), cell) * step(cell, vec2(0.988));
         gEtch = texture2D(uAtlas, vec2(uv.x, 1.0 - uv.y)).r * inside.x * inside.y * step(0.0, vFace) * step(0.001, uHalf);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.6, 0.2), gEtch * (0.55 + 0.45 * uGlow));`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.90, 0.68, 0.34), gEtch * (0.55 + 0.45 * uGlow));`)
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor + (fbm(vObj * 7.0) - 0.5) * 0.35, 0.3, gEtch);")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.85, gEtch);")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -113,7 +113,7 @@ export function glazeMaterial(uniforms: GlazeUniforms) {
 
 export type SeamUniforms = { uFlow: { value: number }; uDusk: { value: number }; uCool: { value: number } };
 export function goldMaterial(uniforms: SeamUniforms) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffb640, metalness: 1, roughness: 0.2, side: THREE.DoubleSide });
+  const m = new THREE.MeshStandardMaterial({ color: 0xf2c879, metalness: 1, roughness: 0.2, side: THREE.DoubleSide });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader

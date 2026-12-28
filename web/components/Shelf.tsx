@@ -1,22 +1,38 @@
 "use client";
 import Link from "next/link";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { clock, conclusion, type Summary } from "@/lib/run";
 import { useGalleryIndex } from "@/lib/stage";
 
-/** With 3D, scrolling walks past the bowls and names the one in front. Without it, this is a plain grid of pictures. */
+/** Closed until the visitor asks for it. With 3D, scrolling walks past the bowls and names the one in front. Without it, this is a plain grid of pictures. */
 export default function Shelf({ runs, title }: { runs: Summary[]; title: string }) {
   const now = useGalleryIndex(), ref = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(false), used = useRef(false), toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!used.current) return;
+    // The page has just grown or shrunk, so start again from the top of this section.
+    window.scrollTo({ top: ref.current!.getBoundingClientRect().top + window.scrollY, behavior: "instant" });
+    toggle.current?.focus({ preventScroll: true });
+    window.dispatchEvent(new Event("scroll"));
+  }, [open]);
+  const flip = () => { used.current = true; setOpen(!open); };
   const go = (i: number) => {
     const s = ref.current;
     if (!s || !document.body.dataset.gl) return;
     const top = s.getBoundingClientRect().top + window.scrollY;
     window.scrollTo({ top: top + (s.offsetHeight - window.innerHeight) * (i / Math.max(1, runs.length - 1)) });
   };
+  if (!open) return (
+    <section className="shelf shut" id="runs" ref={ref}>
+      <h2>{title}</h2>
+      <p>Each bug is kept as a bowl. Gold seams mean Goldseam fixed it. A bowl still in pieces means it could not.</p>
+      <button type="button" ref={toggle} onClick={flip}>See all {runs.length} bowls</button>
+    </section>
+  );
   return (
     <section className="shelf" id="runs" data-scene="shelf" ref={ref} style={{ "--n": runs.length } as React.CSSProperties}>
       <div className="walk">
-        <h2>{title}</h2>
+        <div className="walk-top"><h2>{title}</h2><button type="button" ref={toggle} onClick={flip}>Close the bowls</button></div>
         <ul className="bowls">
           {runs.map((r, i) => {
             const c = conclusion(r);
