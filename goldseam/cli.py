@@ -55,6 +55,12 @@ def case_issue(case: dict) -> Issue:
     return Issue(case["repo"], case["issue"], case["title"], case["body"], case["url"], case["base"], "closed")
 
 
+def _second(a: argparse.Namespace) -> LLM | None:
+    """A second model for every other attempt, unless one model was asked for by name."""
+    other = PROVIDERS[a.provider].second_model
+    return LLM(a.provider, other) if other and not a.model else None
+
+
 def _add(path: Path, text: str) -> None:
     with path.open("a") as file:
         file.write(text)
@@ -83,7 +89,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--provider", default="local", choices=sorted(PROVIDERS))
     parser.add_argument("--model")
     parser.add_argument("--sandbox", default="vercel", choices=["vercel", "docker"])
-    parser.add_argument("--steps", type=int, default=32)
+    parser.add_argument("--steps", type=int, help="Most steps in one attempt")
     parser.add_argument("--minutes", type=float, default=20, help="Time limit for each attempt")
     parser.add_argument("--attempts", type=int, default=3, help="Most attempts to make; 1 turns cross-checking off")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -108,10 +114,11 @@ def main(argv: list[str] | None = None) -> int:
     a = parser.parse_args(argv)
     spec = PROVIDERS[a.provider]
     limits = Limits(
-        steps=a.steps,
+        steps=a.steps or spec.steps,
         seconds=int(a.minutes * 60),
         context_tokens=spec.context_tokens,
         reply_tokens=spec.reply_tokens,
+        failed_checks=spec.failed_checks,
     )
     if a.cmd == "serve":
         import uvicorn
@@ -124,7 +131,13 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "fix":
             run = repair(
-                fetch_issue(a.url, a.base), LLM(a.provider, a.model), a.sandbox, limits, show, tries=a.attempts
+                fetch_issue(a.url, a.base),
+                LLM(a.provider, a.model),
+                a.sandbox,
+                limits,
+                show,
+                tries=a.attempts,
+                second=_second(a),
             )
             print(run["outcome"]["patch"] or "No patch.")
             if a.out:
@@ -150,8 +163,12 @@ def main(argv: list[str] | None = None) -> int:
                 save(run | {"case": name, "truth": truth}, a.out / f"{name}.json")
                 continue
             run = repair(
-                case_issue(case), LLM(a.provider, a.model), a.sandbox, limits, show, hidden_test_judge(case), a.attempts
-            )
+                case_issue(case), LLM(a.provider, a.model), a.sandbox, limits, show, hidden_test_judge(case), a.attempts,
+                _second(a),
+            )  # fmt: skip
+            cut = [x["reason"] for x in run["outcome"]["attempts"] if "limit is used up" in x["reason"]]
+            if cut:
+                raise LLMError(f"{name} was not scored, because the run was cut short. {cut[0]}")
             run["case"] = name
             save(run, a.out / f"{name}.json")
             print(f"hidden tests: {run['judge']}")

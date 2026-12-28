@@ -41,7 +41,9 @@ def solve(
     on_event: Callable[[dict], None],
     limits: Limits | None = None,
     tries: int = 3,
+    second: LLM | None = None,
 ) -> Outcome:
+    """`second` makes every other attempt. Two different models are less likely to share a mistake."""
     started = time.monotonic()
 
     def emit(kind: str, **data: object) -> None:
@@ -51,14 +53,15 @@ def solve(
     try:
         files = prepare(work, emit)
         out.baseline_passed = len(work.baseline.passed)
-        _attempts(issue, work, llm, emit, limits, tries, files, out)
+        _attempts(issue, work, [llm, second or llm], emit, limits, tries, files, out)
     except (LLMError, RuntimeError) as exc:
         out.verdict, out.reason = "error", str(exc)[:400]
     out.steps = sum(a.steps for a in out.attempts)
     if out.patch:
         out.summary = _summarise(issue, llm, out.patch)
     out.seconds = round(time.monotonic() - started, 1)
-    out.tokens_in, out.tokens_out = llm.tokens_in, llm.tokens_out
+    used = [llm, second] if second else [llm]
+    out.tokens_in, out.tokens_out = sum(m.tokens_in for m in used), sum(m.tokens_out for m in used)
     emit("verdict", verdict=out.verdict, reason=out.reason, summary=out.summary, winner=out.winner)
     return out
 
@@ -76,16 +79,18 @@ def prepare(work: Workspace, emit: Callable) -> list[dict]:
     return files
 
 
-def _attempts(issue, work, llm, emit, limits, tries, files, out) -> None:
+def _attempts(issue, work, models, emit, limits, tries, files, out) -> None:
     votes: dict[int, int] = {}
     for n in range(1, tries + 1):
         work.reset()
         emit("attempt", n=n)
-        done = Agent(issue, work, llm, emit, limits, files).run()
+        done = Agent(issue, work, models[(n - 1) % 2], emit, limits, files).run()
         done.n = n
         out.attempts.append(done)
         emit("attempt_end", n=n, verdict=done.verdict, reason=done.reason)
         if done.verdict != "verified":
+            if limits and limits.tight and not votes and n == tries - 1 and tries > 2:
+                break  # one attempt is left, and it takes two that agree
             continue
         votes[n] = 0
         for other in [a for a in out.attempts if a.verdict == "verified" and a.n != n]:

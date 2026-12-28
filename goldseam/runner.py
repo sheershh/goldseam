@@ -25,6 +25,7 @@ def repair(
     on_event: Callable[[dict], None] = lambda _: None,
     judge: Callable[[Sandbox, Workspace], dict] | None = None,
     tries: int = 3,
+    second: LLM | None = None,
 ) -> dict:
     events: list[dict] = []
 
@@ -36,7 +37,7 @@ def repair(
     box = open_sandbox(sandbox, lifetime((limits or Limits()).seconds, tries))
     try:
         work = Workspace(box, issue.repo, issue.base)
-        outcome = solve(issue, work, llm, emit, limits, tries)
+        outcome = solve(issue, work, llm, emit, limits, tries, second)
         judged = None
         if judge and outcome.attempts:
             # Every attempt is marked, which shows what one attempt alone would have scored.
@@ -52,6 +53,7 @@ def repair(
         "issue": issue.as_dict(),
         "model": llm.model,
         "provider": llm.provider,
+        "usage": {m.model: m.usage() for m in (llm, second) if m},
         "finished": datetime.now(UTC).isoformat(timespec="seconds"),
         "outcome": asdict(outcome),
         "judge": judged,

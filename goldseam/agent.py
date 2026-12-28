@@ -103,6 +103,11 @@ class Limits:
     seconds: int = 1200
     context_tokens: int = 20_000
     reply_tokens: int = 4096
+    failed_checks: int = 0  # stop an attempt after this many; 0 means never
+
+    @property
+    def tight(self) -> bool:
+        return self.context_tokens < 20_000
 
     @property
     def result_chars(self) -> int:
@@ -120,6 +125,7 @@ class Attempt:
     steps: int = 0
     seconds: float = 0
     n: int = 0
+    model: str = ""
     judge: dict | None = None
 
 
@@ -141,7 +147,7 @@ class Agent:
         self.limits = limits or Limits()
         self.started = time.monotonic()
         self.stage = "reproduce"
-        self.steps = 0
+        self.steps = self.failed = 0
         self.recent: list[tuple] = []
         listing = "\n".join(f"{f['path']} ({f['lines']} lines)" for f in (files or [])[:25])
         self.messages: list[dict] = [
@@ -149,14 +155,16 @@ class Agent:
             {
                 "role": "user",
                 "content": f"Repository: {issue.repo}\n\nLargest source files:\n{listing}\n\n"
-                f"<issue>\n{issue.title}\n\n{issue.body[:6000]}\n</issue>\n\n"
-                + ("Start with stage 1." if goal == "fix" else self._start()),
+                f"<issue>\n{issue.title}\n\n{issue.body[:6000]}\n</issue>\n\n" + self._start(),
             },
         ]
 
     def _start(self) -> str:
+        first = "Start with stage 1." if self.goal == "fix" else "Write the test."
+        if self.goal == "fix" and not self.limits.tight:
+            return first
         code = self.work.mentioned(f"{self.issue.title}\n{self.issue.body[:6000]}", self.limits.context_tokens)
-        return f"Code the issue seems to mention:\n{code}\n\nWrite the test." if code else "Write the test."
+        return f"Code the issue seems to mention:\n{code}\n\n{first}" if code else first
 
     def run(self) -> Attempt:
         try:
@@ -171,6 +179,7 @@ class Agent:
             evidence=self.evidence,
             steps=self.steps,
             seconds=round(time.monotonic() - self.started, 1),
+            model=getattr(self.llm, "model", None) or "",
         )
 
     def _loop(self) -> tuple[str, str]:
@@ -179,6 +188,8 @@ class Agent:
         while self.steps < self.limits.steps:
             if time.monotonic() - self.started > self.limits.seconds:
                 return self._stopped("The time limit was reached")
+            if self.limits.failed_checks and self.failed >= self.limits.failed_checks:
+                return self._stopped(f"{self.failed} fixes failed")
             if self.stage == "reproduce" and self.steps >= self.limits.reproduce_steps:
                 return "unproven", "No test was found that shows the bug, so no code was changed."
             self._trim()
@@ -294,6 +305,7 @@ class Agent:
         self.emit("gate", gate="repair", ok=gate.ok, reason=gate.reason, detail=gate.detail[-1200:])
         if gate.ok:
             return gate.reason, True
+        self.failed += 1
         return f"NOT FIXED YET. {gate.reason}\n{gate.detail}", False
 
     # Context
@@ -311,13 +323,20 @@ class Agent:
         size = sum(len(str(m)) for m in self.messages) // 4
         if size < self.limits.context_tokens:
             return
-        recent = 6 if self.limits.context_tokens >= 20_000 else 4
-        for m in self.messages[2:-recent]:
-            if size < self.limits.context_tokens * 0.55:
+        recent = 4 if self.limits.tight else 6
+        size = self._shorten(self.messages[2:-recent], size, self.limits.context_tokens * 0.55, 80)
+        if self.limits.tight and size > self.limits.context_tokens:
+            # A few long answers in a row can still be too much for one request on a free plan.
+            self._shorten(self.messages[2:-1], size, self.limits.context_tokens, 600)
+
+    def _shorten(self, messages: list[dict], size: int, target: float, keep: int) -> int:
+        for m in messages:
+            if size < target:
                 break
-            if m["role"] == "tool" and len(m["content"]) > 300:
-                size -= (len(m["content"]) - 120) // 4
-                m["content"] = m["content"][:80] + "\n[older output removed; run the tool again if you need it]"
+            if m["role"] == "tool" and len(m["content"]) > keep + 220:
+                size -= (len(m["content"]) - keep - 40) // 4
+                m["content"] = m["content"][:keep] + "\n[older output removed; run the tool again if you need it]"
+        return size
 
 
 def _brief(args: dict) -> dict:

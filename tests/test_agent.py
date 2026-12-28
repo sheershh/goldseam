@@ -126,3 +126,37 @@ def test_llm_survives_malformed_tool_arguments():
     reply = fake_llm(lambda _: httpx.Response(200, json={"choices": [{"message": {"tool_calls": [call]}}]})).chat([])
     assert reply.tool_calls[0].error
     assert json.dumps(reply.message)
+
+
+def test_a_malformed_tool_call_refused_by_the_provider_is_asked_for_again():
+    answers = iter(
+        [
+            httpx.Response(400, text='{"error": {"code": "tool_use_failed"}}'),
+            httpx.Response(200, json={"choices": [{"message": {"content": "hi"}}]}),
+        ]
+    )
+    assert fake_llm(lambda _: next(answers)).chat([]).text == "hi"
+
+
+def test_an_attempt_that_keeps_failing_is_stopped(work):
+    wrong = [
+        ("edit_file", {"path": "tiny.py", "old": f"return {a}", "new": f"return {b}"})
+        for a, b in (("None", "1"), ("1", "2"), ("2", "3"))
+    ]
+    steps = [step for edit in wrong for step in (edit, ("check_fix", {}))]
+    out, _, _ = run(work, ("write_test", {"code": TEST}), *steps, *steps, failed_checks=3)
+    assert out.verdict == "reproduced"
+    assert "3 fixes failed" in out.reason
+    assert out.steps == 7
+
+
+def test_every_request_fits_a_tight_plan(work):
+    (long, sizes) = "def last(x):\n" + "    pass  # filler\n" * 400, []
+    work.read = lambda *_: long
+    calls = [("read_file", {"path": "tiny.py", "start": n}) for n in range(1, 15)]
+    script = Script(*calls)
+    chat = script.chat
+    script.chat = lambda m, *a: sizes.append(sum(len(str(x)) for x in m) // 4) or chat(m, *a)
+    work.checkout = work.install = lambda: None
+    solve(ISSUE, work, script, lambda _: None, Limits(steps=14, context_tokens=4500), 1)
+    assert max(sizes) <= 4600

@@ -1,8 +1,10 @@
 """A fix only counts when a separate attempt's test agrees with it."""
 
 import pytest
-from test_agent import TEST, run
+from test_agent import ISSUE, TEST, Script, run
 
+from goldseam.agent import Limits
+from goldseam.jury import solve
 from goldseam.sandbox import lifetime
 
 EDIT = {"path": "tiny.py", "old": "        return None", "new": "        return default"}
@@ -76,3 +78,20 @@ def test_the_sandbox_outlives_the_benchmark_and_fits_its_job():
     """Three benchmark runs were lost because the container was removed after two hours."""
     needed = 3 * 75 * 60
     assert needed + 3600 < lifetime(75 * 60, 3) <= 350 * 60
+
+
+def test_a_tight_plan_gives_up_when_agreement_is_out_of_reach(work):
+    look = [("search", {"query": "x"}), ("search", {"query": "y"})]
+    out, _, _ = run(work, *look, *look, tries=3, steps=2, context_tokens=4500)
+    assert len(out.attempts) == 2
+    out, _, _ = run(work, *look, *look, *look, tries=3, steps=2)
+    assert len(out.attempts) == 3
+
+
+def test_two_models_take_turns(work):
+    work.checkout = work.install = lambda: None
+    one, two = Script(*attempt(TEST, EDIT)), Script(*attempt(TEST, EDIT))
+    one.model, two.model = "big", "small"
+    out = solve(ISSUE, work, one, lambda _: None, Limits(), 3, two)
+    assert out.verdict == "verified"
+    assert [a.model for a in out.attempts] == ["big", "small"]
