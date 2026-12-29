@@ -1,0 +1,773 @@
+{
+ "issue": {
+  "repo": "more-itertools/more-itertools",
+  "number": 1308,
+  "title": "bucket ignores a supplied validator when the callable is falsey",
+  "body": "`bucket` replaces a supplied validator with its default when the callable has a false truth value. An empty callable set is one example:\n\n```python\nfrom more_itertools import bucket\n\nclass AllowedKeys(set):\n    def __call__(self, key):\n        return key in self\n\nallowed = AllowedKeys()\nsource = iter([1, 2, 3])\nbuckets = bucket(source, key=lambda x: x, validator=allowed)\nprint(list(buckets[1]))  # [1]; expected []\n```\n\nThe validator rejects every key, so selecting a bucket should return an empty iterator without consuming `source`. Instead, `validator or (lambda x: True)` discards it. Membership checks and iteration over bucket keys also accept keys the validator rejects. On an infinite input, a lookup for an absent, rejected key can keep scanning rather than return immediately.\n\nI reproduced this on current main (11.1.0). Changing the default selection to `(lambda x: True) if validator is None else validator` preserves the supplied callable. My regression checks rejected selection, membership, source consumption, and key iteration; the full unittest suite passes with that change.\n\nI can send the small fix and regression test if this behavior is unintended.\n",
+  "url": "https://github.com/more-itertools/more-itertools/issues/1308",
+  "base": "1ea82a711c69f590054987b5cb194157f8ce8ac4",
+  "state": "closed"
+ },
+ "model": "openai/gpt-oss-120b",
+ "provider": "groq",
+ "usage": {
+  "openai/gpt-oss-120b": {
+   "tokens_in": 14353,
+   "tokens_out": 1564,
+   "tokens_cached": 6144,
+   "calls": 6,
+   "waited": 146.5,
+   "thinking": 3.1
+  },
+  "openai/gpt-oss-20b": {
+   "tokens_in": 92841,
+   "tokens_out": 7909,
+   "tokens_cached": 65792,
+   "calls": 25,
+   "waited": 628.7,
+   "thinking": 12.2
+  }
+ },
+ "finished": "2026-12-29T08:12:35+00:00",
+ "outcome": {
+  "verdict": "reproduced",
+  "reason": "3 fixes failed before a fix passed the checks. The bug itself is proven.",
+  "patch": "",
+  "test": "import pytest\nfrom more_itertools import bucket\n\n# Define a callable that is falsey when evaluated as bool and rejects all keys\nclass FalseyCallable:\n    def __call__(self, key):\n        return False  # reject all keys\n    def __bool__(self):\n        return False\n\n# Test that a falsey validator is not overridden by default logic\n\ndef test_bucket_falsey_validator_does_not_override():\n    source = iter([1, 2, 3])\n    validator = FalseyCallable()\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n    assert list(buckets[1]) == []\n    assert list(source) == [2, 3]\n",
+  "summary": "",
+  "winner": 2,
+  "attempts": [
+   {
+    "verdict": "error",
+    "reason": "HTTP 400: {\"error\":{\"message\":\"Tool call validation failed: tool call validation failed: parameters for tool edit_file did not match schema: errors: [missing properties: 'path', 'old']\",\"type\":\"invalid_request_error\",\"code\":\"tool_use_failed\",\"failed_generation\":\"{\\\"name\\\": \\\"edit_file\\\", \\\"arguments\\\": {\\\"new",
+    "patch": "diff --git a/more_itertools/more.py b/more_itertools/more.py\nindex 940b800..7b42428 100755\n--- a/more_itertools/more.py\n+++ b/more_itertools/more.py\n@@ -1182,7 +1182,7 @@ class bucket:\n         self._it = iter(iterable)\n         self._key = key\n         self._cache = defaultdict(deque)\n-        self._validator = validator or (lambda x: True)\n+        self._validator = (lambda x: True) if validator is None else validator\n \n     def __contains__(self, value):\n         if not self._validator(value):\n",
+    "test": "import pytest\nfrom more_itertools import bucket\n\nclass AllowedKeys(set):\n    def __call__(self, key):\n        return key in self\n\ndef test_bucket_with_falsey_validator_does_not_consume_source():\n    # validator is an empty AllowedKeys instance, which is falsey\n    validator = AllowedKeys()\n    source = iter([1, 2, 3])\n    b = bucket(source, key=lambda x: x, validator=validator)\n\n    # Selecting a bucket for a rejected key should return an empty iterator\n    assert list(b[1]) == []\n    # Membership test should be False\n    assert 1 not in b\n    # The source should not have been consumed; subsequent bucket should yield items\n    assert list(b[2]) == [2]\n    assert list(b[3]) == [3]\n    # Iterating over bucket keys should be empty (no keys cached)\n    assert list(b) == []\n",
+    "evidence": "assert [1] == []\n  \n  Left contains one more item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:15: in test_bucket_with_falsey_validator_does_not_consume_source\n    assert list(b[1]) == []\nE   assert [1] == []\nE     \nE     Left contains one more item: 1\nE     Use -v to get more diff",
+    "steps": 6,
+    "seconds": 163.3,
+    "n": 1,
+    "model": "openai/gpt-oss-120b",
+    "judge": {
+     "solved": true,
+     "passed": 1,
+     "needed": 1,
+     "broke": 0
+    }
+   },
+   {
+    "verdict": "reproduced",
+    "reason": "3 fixes failed before a fix passed the checks. The bug itself is proven.",
+    "patch": "diff --git a/more_itertools/more.py b/more_itertools/more.py\nindex 940b800..30e634a 100755\n--- a/more_itertools/more.py\n+++ b/more_itertools/more.py\n@@ -1182,7 +1182,7 @@ class bucket:\n         self._it = iter(iterable)\n         self._key = key\n         self._cache = defaultdict(deque)\n-        self._validator = validator or (lambda x: True)\n+        self._validator = validator if validator is not None else (lambda x: True)\n \n     def __contains__(self, value):\n         if not self._validator(value):\n",
+    "test": "import pytest\nfrom more_itertools import bucket\n\n# Define a callable that is falsey when evaluated as bool and rejects all keys\nclass FalseyCallable:\n    def __call__(self, key):\n        return False  # reject all keys\n    def __bool__(self):\n        return False\n\n# Test that a falsey validator is not overridden by default logic\n\ndef test_bucket_falsey_validator_does_not_override():\n    source = iter([1, 2, 3])\n    validator = FalseyCallable()\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n    assert list(buckets[1]) == []\n    assert list(source) == [2, 3]\n",
+    "evidence": "assert [1] == []\n  \n  Left contains one more item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:21: in test_bucket_falsey_validator_does_not_override\n    assert list(buckets[1]) == []\nE   assert [1] == []\nE     \nE     Left contains one more item: 1\nE     Use -v to get more diff",
+    "steps": 25,
+    "seconds": 648.1,
+    "n": 2,
+    "model": "openai/gpt-oss-20b",
+    "judge": {
+     "solved": true,
+     "passed": 1,
+     "needed": 1,
+     "broke": 0
+    }
+   }
+  ],
+  "steps": 31,
+  "seconds": 836.7,
+  "tokens_in": 107194,
+  "tokens_out": 9473,
+  "baseline_passed": 767
+ },
+ "judge": {
+  "solved": true,
+  "passed": 1,
+  "needed": 1,
+  "broke": 0
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "more-itertools/more-itertools",
+   "number": 1308,
+   "title": "bucket ignores a supplied validator when the callable is falsey",
+   "body": "`bucket` replaces a supplied validator with its default when the callable has a false truth value. An empty callable set is one example:\n\n```python\nfrom more_itertools import bucket\n\nclass AllowedKeys(set):\n    def __call__(self, key):\n        return key in self\n\nallowed = AllowedKeys()\nsource = iter([1, 2, 3])\nbuckets = bucket(source, key=lambda x: x, validator=allowed)\nprint(list(buckets[1]))  # [1]; expected []\n```\n\nThe validator rejects every key, so selecting a bucket should return an empty iterator without consuming `source`. Instead, `validator or (lambda x: True)` discards it. Membership checks and iteration over bucket keys also accept keys the validator rejects. On an infinite input, a lookup for an absent, rejected key can keep scanning rather than return immediately.\n\nI reproduced this on current main (11.1.0). Changing the default selection to `(lambda x: True) if validator is None else validator` preserves the supplied callable. My regression checks rejected selection, membership, source consumption, and key iteration; the full unittest suite passes with that change.\n\nI can send the small fix and regression test if this behavior is unintended.\n",
+   "url": "https://github.com/more-itertools/more-itertools/issues/1308",
+   "base": "1ea82a711c69f590054987b5cb194157f8ce8ac4",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.87,
+   "kind": "files",
+   "files": [
+    {
+     "path": "more_itertools/more.py",
+     "lines": 5641
+    },
+    {
+     "path": "more_itertools/recipes.py",
+     "lines": 1627
+    },
+    {
+     "path": "more_itertools/__init__.py",
+     "lines": 6
+    }
+   ]
+  },
+  {
+   "t": 3.03,
+   "kind": "sealed"
+  },
+  {
+   "t": 25.09,
+   "kind": "baseline",
+   "passed": 767,
+   "failed": 0
+  },
+  {
+   "t": 25.17,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 25.69,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 25.88,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "max_results": 20,
+    "path": "",
+    "query": "class bucket"
+   },
+   "thought": ""
+  },
+  {
+   "t": 25.92,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "more_itertools/more.py:1138:class bucket:\nmore_itertools/more.pyi:258:class bucket(Generic[_T, _U], Container[_U]):\n"
+  },
+  {
+   "t": 26.06,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "end": 1240,
+    "start": 1180,
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 26.1,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/more.py, lines 1180 to 1240 of 5641\n 1180  \n 1181      def __init__(self, iterable, key, validator=None):\n 1182          self._it = iter(iterable)\n 1183          self._key = key\n 1184          self._cache = defaultdict(deque)\n 1185          self._validator = validator or (lambda x: True)\n 1186  \n 1187      def __contains__(self, value):\n 1188          if not self._validator(value):\n 1189              return False\n 1190  \n 1191          try:\n 1192              item = next(self[value])\n 1193          except StopIteration:\n 1194              return False\n 1195          else:\n 1196              self._cache[value].appendleft(item)\n 1197  \n 1198          return True\n 1199  \n 1200      def _get_values(self, value):\n 1201          \"\"\"\n 1202          Helper to yield items from the parent iterator that match *value*.\n 1203          Items that don't match are stored in the local cache as they\n 1204          are encountered.\n 1205          \"\"\"\n 1206          while True:\n 1207              # If we've cached some items that match the target value, emit\n 1208              # the first one and evict it from the cache.\n 1209              if self._cache.get(value):\n 1210                  yield self._cache[value].popleft()\n 1211              # Otherwise we need to advance the parent iterator to search for\n 1212              # a matching item, caching the rest.\n 1213              else:\n 1214                  while True:\n 1215                      try:\n 1216                          item = next(self._it)\n 1217                      except StopIteration:\n 1218                       "
+  },
+  {
+   "t": 27.65,
+   "kind": "tool",
+   "step": 3,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import bucket\n\nclass AllowedKeys(set):\n    def __call__(self, key):\n        return key in self\n\ndef test_bucket_with_falsey_validator_does_not_consume_source():\n    # validator is an empty AllowedKeys instance, which is falsey\n    validator = AllowedKeys()\n    source = iter([1, 2, 3])\n    b = bucket(source, key=lambda x: x, validator=validator)\n\n    # Selecting a bucket for a rejected key should return an empty iterator\n    assert list(b[1]) == []\n    # Membership test should be False\n    assert 1 not in b\n    # The source should not have been consumed; subsequent bucket should yield items\n    assert list(b[2]) == [2]\n    assert list(b[3]) == [3]\n    # Itera …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 28.3,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert [1] == []\n  \n  Left contains one more item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:15: in test_bucket_with_falsey_validator_does_not_consume_source\n    assert list(b[1]) == []\nE   assert [1] == []\nE     \nE     Left contains one more item: 1\nE     Use -v to get more diff",
+   "code": "import pytest\nfrom more_itertools import bucket\n\nclass AllowedKeys(set):\n    def __call__(self, key):\n        return key in self\n\ndef test_bucket_with_falsey_validator_does_not_consume_source():\n    # validator is an empty AllowedKeys instance, which is falsey\n    validator = AllowedKeys()\n    source = iter([1, 2, 3])\n    b = bucket(source, key=lambda x: x, validator=validator)\n\n    # Selecting a bucket for a rejected key should return an empty iterator\n    assert list(b[1]) == []\n    # Membership test should be False\n    assert 1 not in b\n    # The source should not have been consumed; subsequent bucket should yield items\n    assert list(b[2]) == [2]\n    assert list(b[3]) == [3]\n    # Iterating over bucket keys should be empty (no keys cached)\n    assert list(b) == []\n"
+  },
+  {
+   "t": 28.3,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 38.2,
+   "kind": "tool",
+   "step": 4,
+   "tool": "edit_file",
+   "args": {
+    "new": "self._validator = (lambda x: True) if validator is None else validator",
+    "old": "self._validator = validator or (lambda x: True)",
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 38.51,
+   "kind": "edit",
+   "path": "more_itertools/more.py",
+   "diff": "--- more_itertools/more.py\n+++ more_itertools/more.py\n@@ -1183,5 +1183,5 @@\n         self._key = key\n         self._cache = defaultdict(deque)\n-        self._validator = validator or (lambda x: True)\n+        self._validator = (lambda x: True) if validator is None else validator\n \n     def __contains__(self, value):\n"
+  },
+  {
+   "t": 38.51,
+   "kind": "result",
+   "step": 4,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- more_itertools/more.py\n+++ more_itertools/more.py\n@@ -1183,5 +1183,5 @@\n         self._key = key\n         self._cache = defaultdict(deque)\n-        self._validator = validator or (lambda x: True)\n+        self._validator = (lambda x: True) if validator is None else validator\n \n     def __contains__(self, value):\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 54.24,
+   "kind": "tool",
+   "step": 5,
+   "tool": "check_fix",
+   "args": {},
+   "thought": ""
+  },
+  {
+   "t": 54.55,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": false,
+   "reason": "The reproduction test still fails.",
+   "detail": "assert [] == [2]\n  \n  Right contains one more item: 2\n  Use -v to get more diff\ntest_goldseam_repro.py:19: in test_bucket_with_falsey_validator_does_not_consume_source\n    assert list(b[2]) == [2]\nE   assert [] == [2]\nE     \nE     Right contains one more item: 2\nE     Use -v to get more diff"
+  },
+  {
+   "t": 123.49,
+   "kind": "tool",
+   "step": 6,
+   "tool": "run_python",
+   "args": {
+    "code": "from more_itertools import bucket\nclass AllowedKeys(set):\n    def __call__(self, key):\n        return key in self\nvalidator=AllowedKeys()\nsource=iter([1,2,3])\nb=bucket(source,key=lambda x:x,validator=validator)\nprint('b[1]',list(b[1]))\nprint('1 in b?',1 in b)\nprint('b[2]',list(b[2]))\nprint('b[3]',list(b[3]))\nprint('list(b)',list(b))"
+   },
+   "thought": ""
+  },
+  {
+   "t": 123.75,
+   "kind": "result",
+   "step": 6,
+   "tool": "run_python",
+   "ok": true,
+   "text": "exit code 0\nb[1] []\n1 in b? False\nb[2] []\nb[3] []\nlist(b) []\n"
+  },
+  {
+   "t": 188.48,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "error",
+   "reason": "HTTP 400: {\"error\":{\"message\":\"Tool call validation failed: tool call validation failed: parameters for tool edit_file did not match schema: errors: [missing properties: 'path', 'old']\",\"type\":\"invalid_request_error\",\"code\":\"tool_use_failed\",\"failed_generation\":\"{\\\"name\\\": \\\"edit_file\\\", \\\"arguments\\\": {\\\"new"
+  },
+  {
+   "t": 188.55,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 189.07,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 189.29,
+   "kind": "tool",
+   "step": 1,
+   "tool": "search",
+   "args": {
+    "max_results": 20,
+    "path": "more_itertools/more.py",
+    "query": "class bucket"
+   },
+   "thought": ""
+  },
+  {
+   "t": 189.33,
+   "kind": "result",
+   "step": 1,
+   "tool": "search",
+   "ok": true,
+   "text": "more_itertools/more.py:1138:class bucket:\n"
+  },
+  {
+   "t": 189.45,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "end": 1205,
+    "start": 1180,
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 189.49,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/more.py, lines 1180 to 1205 of 5641\n 1180  \n 1181      def __init__(self, iterable, key, validator=None):\n 1182          self._it = iter(iterable)\n 1183          self._key = key\n 1184          self._cache = defaultdict(deque)\n 1185          self._validator = validator or (lambda x: True)\n 1186  \n 1187      def __contains__(self, value):\n 1188          if not self._validator(value):\n 1189              return False\n 1190  \n 1191          try:\n 1192              item = next(self[value])\n 1193          except StopIteration:\n 1194              return False\n 1195          else:\n 1196              self._cache[value].appendleft(item)\n 1197  \n 1198          return True\n 1199  \n 1200      def _get_values(self, value):\n 1201          \"\"\"\n 1202          Helper to yield items from the parent iterator that match *value*.\n 1203          Items that don't match are stored in the local cache as they\n 1204          are encountered.\n 1205          \"\"\""
+  },
+  {
+   "t": 189.94,
+   "kind": "tool",
+   "step": 3,
+   "tool": "read_file",
+   "args": {
+    "end": 1260,
+    "start": 1200,
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 189.99,
+   "kind": "result",
+   "step": 3,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/more.py, lines 1200 to 1260 of 5641\n 1200      def _get_values(self, value):\n 1201          \"\"\"\n 1202          Helper to yield items from the parent iterator that match *value*.\n 1203          Items that don't match are stored in the local cache as they\n 1204          are encountered.\n 1205          \"\"\"\n 1206          while True:\n 1207              # If we've cached some items that match the target value, emit\n 1208              # the first one and evict it from the cache.\n 1209              if self._cache.get(value):\n 1210                  yield self._cache[value].popleft()\n 1211              # Otherwise we need to advance the parent iterator to search for\n 1212              # a matching item, caching the rest.\n 1213              else:\n 1214                  while True:\n 1215                      try:\n 1216                          item = next(self._it)\n 1217                      except StopIteration:\n 1218                          return\n 1219                      item_value = self._key(item)\n 1220                      if item_value == value:\n 1221                          if value not in self._cache:\n 1222                              self._cache[value] = deque()\n 1223                          yield item\n 1224                          break\n 1225                      elif self._validator(item_value):\n 1226                          self._cache[item_value].append(item)\n 1227  \n 1228      def __iter__(self):\n 1229          for item in self._it:\n 1230              item_value = self._key(item)\n 1231              if self._validator(item_value):\n 1232            "
+  },
+  {
+   "t": 194.48,
+   "kind": "tool",
+   "step": 4,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import bucket\n\nclass AllowedKeys(set):\n    def __call__(self, key):\n        return key in self\n\n# source iterator\nsource = iter([1, 2, 3])\nallowed = AllowedKeys()\n# validator rejects all keys (none present in empty set)\n\nbuckets = bucket(source, key=lambda x: x, validator=allowed)\n# selecting a bucket should give empty iterator and not consume source\nassert list(buckets[1]) == []\n# source should still have items\nassert list(source) == [2, 3]\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 195.23,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "The test itself is broken, so its failure proves nothing.",
+   "detail": "collection failure\ntest_goldseam_repro.py:15: in <module>\n    assert list(buckets[1]) == []\nE   assert [1] == []\nE    +  where [1] = list(<generator object bucket._get_values at 0x7fa36d66b5a0>)",
+   "code": "import pytest\nfrom more_itertools import bucket\n\nclass AllowedKeys(set):\n    def __call__(self, key):\n        return key in self\n\n# source iterator\nsource = iter([1, 2, 3])\nallowed = AllowedKeys()\n# validator rejects all keys (none present in empty set)\n\nbuckets = bucket(source, key=lambda x: x, validator=allowed)\n# selecting a bucket should give empty iterator and not consume source\nassert list(buckets[1]) == []\n# source should still have items\nassert list(source) == [2, 3]\n"
+  },
+  {
+   "t": 210.83,
+   "kind": "tool",
+   "step": 5,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import bucket\n\n# Empty set validator: rejects all keys\nempty_validator = set()\n# Source iterable\nsource = iter([1, 2, 3])\n# Create bucket with validator that rejects all keys\nbuckets = bucket(source, key=lambda x: x, validator=empty_validator)\n# Selecting a bucket should return an empty iterator and not consume source\nassert list(buckets[1]) == []\n# Source should still contain the remaining items\nassert list(source) == [2, 3]\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 211.56,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "The test itself is broken, so its failure proves nothing.",
+   "detail": "collection failure\ntest_goldseam_repro.py:11: in <module>\n    assert list(buckets[1]) == []\nE   assert [1] == []\nE    +  where [1] = list(<generator object bucket._get_values at 0x7f3f691174c0>)",
+   "code": "import pytest\nfrom more_itertools import bucket\n\n# Empty set validator: rejects all keys\nempty_validator = set()\n# Source iterable\nsource = iter([1, 2, 3])\n# Create bucket with validator that rejects all keys\nbuckets = bucket(source, key=lambda x: x, validator=empty_validator)\n# Selecting a bucket should return an empty iterator and not consume source\nassert list(buckets[1]) == []\n# Source should still contain the remaining items\nassert list(source) == [2, 3]\n"
+  },
+  {
+   "t": 219.61,
+   "kind": "tool",
+   "step": 6,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import bucket\n\nclass FalseyCallable:\n    def __call__(self, key):\n        return key in {1, 3, 5}\n    def __bool__(self):\n        return False\n\n# Source iterable\nsource = iter([1, 2, 3])\n\n# Validator that is falsey but callable\nvalidator = FalseyCallable()\n\n# Create bucket\nbuckets = bucket(source, key=lambda x: x, validator=validator)\n\n# Selecting a bucket should give empty iterator and not consume source\nassert list(buckets[1]) == []\n# Source should still have remaining items\nassert list(source) == [2, 3]\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 220.34,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "The test itself is broken, so its failure proves nothing.",
+   "detail": "collection failure\ntest_goldseam_repro.py:20: in <module>\n    assert list(buckets[1]) == []\nE   assert [1] == []\nE    +  where [1] = list(<generator object bucket._get_values at 0x7f694f35e960>)",
+   "code": "import pytest\nfrom more_itertools import bucket\n\nclass FalseyCallable:\n    def __call__(self, key):\n        return key in {1, 3, 5}\n    def __bool__(self):\n        return False\n\n# Source iterable\nsource = iter([1, 2, 3])\n\n# Validator that is falsey but callable\nvalidator = FalseyCallable()\n\n# Create bucket\nbuckets = bucket(source, key=lambda x: x, validator=validator)\n\n# Selecting a bucket should give empty iterator and not consume source\nassert list(buckets[1]) == []\n# Source should still have remaining items\nassert list(source) == [2, 3]\n"
+  },
+  {
+   "t": 249.95,
+   "kind": "tool",
+   "step": 7,
+   "tool": "write_test",
+   "args": {
+    "code": "def test_bucket_falsey_validator_does_not_override():\n    class FalseyCallable:\n        def __call__(self, key):\n            return key in {1, 3, 5}\n        def __bool__(self):\n            return False\n\n    # Create a source iterator\n    source = iter([1, 2, 3])\n\n    # Validator that is callable but evaluates to False\n    validator = FalseyCallable()\n\n    # Instantiate bucket\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n\n    # Selecting a bucket should yield no items because validator rejects all keys\n    assert list(buckets[1]) == []\n\n    # The source iterator should not have been exhausted\n    assert list(source) == [2, 3]\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 250.58,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "The test itself is broken, so its failure proves nothing.",
+   "detail": "NameError: name 'bucket' is not defined\ntest_goldseam_repro.py:15: in test_bucket_falsey_validator_does_not_override\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n              ^^^^^^\nE   NameError: name 'bucket' is not defined",
+   "code": "def test_bucket_falsey_validator_does_not_override():\n    class FalseyCallable:\n        def __call__(self, key):\n            return key in {1, 3, 5}\n        def __bool__(self):\n            return False\n\n    # Create a source iterator\n    source = iter([1, 2, 3])\n\n    # Validator that is callable but evaluates to False\n    validator = FalseyCallable()\n\n    # Instantiate bucket\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n\n    # Selecting a bucket should yield no items because validator rejects all keys\n    assert list(buckets[1]) == []\n\n    # The source iterator should not have been exhausted\n    assert list(source) == [2, 3]\n"
+  },
+  {
+   "t": 272.64,
+   "kind": "tool",
+   "step": 8,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import bucket\n\n# Define a callable that is falsey when evaluated as bool\nclass FalseyCallable:\n    def __call__(self, key):\n        return key in {1, 3, 5}\n    def __bool__(self):\n        return False\n\n# Test that a falsey validator is not overridden by default logic\n\ndef test_bucket_falsey_validator_does_not_override():\n    # Source iterator\n    source = iter([1, 2, 3])\n    # Validator that rejects all keys but is falsey\n    validator = FalseyCallable()\n    # Instantiate bucket\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n    # Selecting a bucket should return an empty iterator\n    assert list(buckets[1]) == []\n    # The source iterato …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 273.28,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert [1] == []\n  \n  Left contains one more item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:21: in test_bucket_falsey_validator_does_not_override\n    assert list(buckets[1]) == []\nE   assert [1] == []\nE     \nE     Left contains one more item: 1\nE     Use -v to get more diff",
+   "code": "import pytest\nfrom more_itertools import bucket\n\n# Define a callable that is falsey when evaluated as bool\nclass FalseyCallable:\n    def __call__(self, key):\n        return key in {1, 3, 5}\n    def __bool__(self):\n        return False\n\n# Test that a falsey validator is not overridden by default logic\n\ndef test_bucket_falsey_validator_does_not_override():\n    # Source iterator\n    source = iter([1, 2, 3])\n    # Validator that rejects all keys but is falsey\n    validator = FalseyCallable()\n    # Instantiate bucket\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n    # Selecting a bucket should return an empty iterator\n    assert list(buckets[1]) == []\n    # The source iterator should remain partially unconsumed\n    assert list(source) == [2, 3]\n"
+  },
+  {
+   "t": 273.28,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 289.26,
+   "kind": "tool",
+   "step": 9,
+   "tool": "edit_file",
+   "args": {
+    "new": "self._validator = validator if validator is not None else (lambda x: True)",
+    "old": "self._validator = validator or (lambda x: True)",
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 289.56,
+   "kind": "edit",
+   "path": "more_itertools/more.py",
+   "diff": "--- more_itertools/more.py\n+++ more_itertools/more.py\n@@ -1183,5 +1183,5 @@\n         self._key = key\n         self._cache = defaultdict(deque)\n-        self._validator = validator or (lambda x: True)\n+        self._validator = validator if validator is not None else (lambda x: True)\n \n     def __contains__(self, value):\n"
+  },
+  {
+   "t": 289.56,
+   "kind": "result",
+   "step": 9,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- more_itertools/more.py\n+++ more_itertools/more.py\n@@ -1183,5 +1183,5 @@\n         self._key = key\n         self._cache = defaultdict(deque)\n-        self._validator = validator or (lambda x: True)\n+        self._validator = validator if validator is not None else (lambda x: True)\n \n     def __contains__(self, value):\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 316.25,
+   "kind": "tool",
+   "step": 10,
+   "tool": "check_fix",
+   "args": {
+    "timeout": 100000
+   },
+   "thought": ""
+  },
+  {
+   "t": 316.56,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": false,
+   "reason": "The reproduction test still fails.",
+   "detail": "assert [1] == []\n  \n  Left contains one more item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:21: in test_bucket_falsey_validator_does_not_override\n    assert list(buckets[1]) == []\nE   assert [1] == []\nE     \nE     Left contains one more item: 1\nE     Use -v to get more diff"
+  },
+  {
+   "t": 349.57,
+   "kind": "tool",
+   "step": 11,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import bucket\n\n# Define a callable that is falsey when evaluated as bool and rejects all keys\nclass FalseyCallable:\n    def __call__(self, key):\n        return False\n    def __bool__(self):\n        return False\n\n# Test that a falsey validator is not overridden by default logic\n\ndef test_bucket_falsey_validator_does_not_override():\n    # Source iterator\n    source = iter([1, 2, 3])\n    # Validator that rejects all keys but is falsey\n    validator = FalseyCallable()\n    # Instantiate bucket\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n    # Selecting a bucket should return an empty iterator\n    assert list(buckets[1]) == []\n    # The sour …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 350.32,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert [1] == []\n  \n  Left contains one more item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:21: in test_bucket_falsey_validator_does_not_override\n    assert list(buckets[1]) == []\nE   assert [1] == []\nE     \nE     Left contains one more item: 1\nE     Use -v to get more diff",
+   "code": "import pytest\nfrom more_itertools import bucket\n\n# Define a callable that is falsey when evaluated as bool and rejects all keys\nclass FalseyCallable:\n    def __call__(self, key):\n        return False\n    def __bool__(self):\n        return False\n\n# Test that a falsey validator is not overridden by default logic\n\ndef test_bucket_falsey_validator_does_not_override():\n    # Source iterator\n    source = iter([1, 2, 3])\n    # Validator that rejects all keys but is falsey\n    validator = FalseyCallable()\n    # Instantiate bucket\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n    # Selecting a bucket should return an empty iterator\n    assert list(buckets[1]) == []\n    # The source iterator should remain partially unconsumed\n    assert list(source) == [2, 3]\n"
+  },
+  {
+   "t": 371.23,
+   "kind": "tool",
+   "step": 12,
+   "tool": "search",
+   "args": {
+    "path": "more_itertools/more.py",
+    "query": "_validator"
+   },
+   "thought": ""
+  },
+  {
+   "t": 371.27,
+   "kind": "result",
+   "step": 12,
+   "tool": "search",
+   "ok": true,
+   "text": "more_itertools/more.py:1185:        self._validator = validator if validator is not None else (lambda x: True)\nmore_itertools/more.py:1188:        if not self._validator(value):\nmore_itertools/more.py:1225:                    elif self._validator(item_value):\nmore_itertools/more.py:1231:            if self._validator(item_value):\nmore_itertools/more.py:1237:        if not self._validator(value):\n"
+  },
+  {
+   "t": 391.62,
+   "kind": "tool",
+   "step": 13,
+   "tool": "read_file",
+   "args": {
+    "end": 1250,
+    "start": 1170,
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 391.66,
+   "kind": "result",
+   "step": 13,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/more.py, lines 1170 to 1250 of 5641\n 1170          []\n 1171  \n 1172      .. seealso:: :func:`map_reduce`, :func:`groupby_transform`\n 1173  \n 1174      If storage is not a concern, :func:`map_reduce` returns a Python\n 1175      dictionary, which is generally easier to work with. If the elements\n 1176      with the same key are already adjacent, :func:`groupby_transform`\n 1177      or :func:`itertools.groupby` can be used without any caching overhead.\n 1178  \n 1179      \"\"\"\n 1180  \n 1181      def __init__(self, iterable, key, validator=None):\n 1182          self._it = iter(iterable)\n 1183          self._key = key\n 1184          self._cache = defaultdict(deque)\n 1185          self._validator = validator if validator is not None else (lambda x: True)\n 1186  \n 1187      def __contains__(self, value):\n 1188          if not self._validator(value):\n 1189              return False\n 1190  \n 1191          try:\n 1192              item = next(self[value])\n 1193          except StopIteration:\n 1194              return False\n 1195          else:\n 1196              self._cache[value].appendleft(item)\n 1197  \n 1198          return True\n 1199  \n 1200      def _get_values(self, value):\n 1201          \"\"\"\n 1202          Helper to yield items from the parent iterator that match *value*.\n 1203          Items that don't match are stored in the local cache as they\n 1204          are encountered.\n 1205          \"\"\"\n 1206          while True:\n 1207              # If we've cached some items that match the target value, emit\n 1208              # the first one and evict it from the cache"
+  },
+  {
+   "t": 426.47,
+   "kind": "tool",
+   "step": 14,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import bucket\n\n# Define a callable that is falsey when evaluated as bool and rejects all keys\nclass FalseyCallable:\n    def __call__(self, key):\n        return False  # reject all keys\n    def __bool__(self):\n        return False\n\n# Test that a falsey validator is not overridden by default logic\n\ndef test_bucket_falsey_validator_does_not_override():\n    source = iter([1, 2, 3])\n    validator = FalseyCallable()\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n    assert list(buckets[1]) == []\n    assert list(source) == [2, 3]\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 427.21,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert [1] == []\n  \n  Left contains one more item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:17: in test_bucket_falsey_validator_does_not_override\n    assert list(buckets[1]) == []\nE   assert [1] == []\nE     \nE     Left contains one more item: 1\nE     Use -v to get more diff",
+   "code": "import pytest\nfrom more_itertools import bucket\n\n# Define a callable that is falsey when evaluated as bool and rejects all keys\nclass FalseyCallable:\n    def __call__(self, key):\n        return False  # reject all keys\n    def __bool__(self):\n        return False\n\n# Test that a falsey validator is not overridden by default logic\n\ndef test_bucket_falsey_validator_does_not_override():\n    source = iter([1, 2, 3])\n    validator = FalseyCallable()\n    buckets = bucket(source, key=lambda x: x, validator=validator)\n    assert list(buckets[1]) == []\n    assert list(source) == [2, 3]\n"
+  },
+  {
+   "t": 457.17,
+   "kind": "tool",
+   "step": 15,
+   "tool": "search",
+   "args": {
+    "path": "more_itertools/more.py",
+    "query": "def _get_values"
+   },
+   "thought": ""
+  },
+  {
+   "t": 457.21,
+   "kind": "result",
+   "step": 15,
+   "tool": "search",
+   "ok": true,
+   "text": "more_itertools/more.py:1200:    def _get_values(self, value):\n"
+  },
+  {
+   "t": 518.61,
+   "kind": "tool",
+   "step": 17,
+   "tool": "check_fix",
+   "args": {
+    "timeout": 100000
+   },
+   "thought": ""
+  },
+  {
+   "t": 518.92,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": false,
+   "reason": "The reproduction test still fails.",
+   "detail": "assert [1, 2, 3] == [2, 3]\n  \n  At index 0 diff: 1 != 2\n  Left contains one more item: 3\n  Use -v to get more diff\ntest_goldseam_repro.py:18: in test_bucket_falsey_validator_does_not_override\n    assert list(source) == [2, 3]\nE   assert [1, 2, 3] == [2, 3]\nE     \nE     At index 0 diff: 1 != 2\nE     Left contains one more item: 3\nE     Use -v to get more diff"
+  },
+  {
+   "t": 554.14,
+   "kind": "tool",
+   "step": 18,
+   "tool": "search",
+   "args": {
+    "path": "more_itertools/more.py",
+    "query": "class bucket"
+   },
+   "thought": ""
+  },
+  {
+   "t": 554.19,
+   "kind": "result",
+   "step": 18,
+   "tool": "search",
+   "ok": true,
+   "text": "more_itertools/more.py:1138:class bucket:\n"
+  },
+  {
+   "t": 590.72,
+   "kind": "tool",
+   "step": 19,
+   "tool": "read_file",
+   "args": {
+    "end": 1230,
+    "start": 1170,
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 590.76,
+   "kind": "result",
+   "step": 19,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/more.py, lines 1170 to 1230 of 5641\n 1170          []\n 1171  \n 1172      .. seealso:: :func:`map_reduce`, :func:`groupby_transform`\n 1173  \n 1174      If storage is not a concern, :func:`map_reduce` returns a Python\n 1175      dictionary, which is generally easier to work with. If the elements\n 1176      with the same key are already adjacent, :func:`groupby_transform`\n 1177      or :func:`itertools.groupby` can be used without any caching overhead.\n 1178  \n 1179      \"\"\"\n 1180  \n 1181      def __init__(self, iterable, key, validator=None):\n 1182          self._it = iter(iterable)\n 1183          self._key = key\n 1184          self._cache = defaultdict(deque)\n 1185          self._validator = validator if validator is not None else (lambda x: True)\n 1186  \n 1187      def __contains__(self, value):\n 1188          if not self._validator(value):\n 1189              return False\n 1190  \n 1191          try:\n 1192              item = next(self[value])\n 1193          except StopIteration:\n 1194              return False\n 1195          else:\n 1196              self._cache[value].appendleft(item)\n 1197  \n 1198          return True\n 1199  \n 1200      def _get_values(self, value):\n 1201          \"\"\"\n 1202          Helper to yield items from the parent iterator that match *value*.\n 1203          Items that don't match are stored in the local cache as they\n 1204          are encountered.\n 1205          \"\"\"\n 1206          while True:\n 1207              # If we've cached some items that match the target value, emit\n 1208              # the first one and evict it from the cache"
+  },
+  {
+   "t": 623.08,
+   "kind": "tool",
+   "step": 20,
+   "tool": "search",
+   "args": {
+    "path": "more_itertools/more.py",
+    "query": "def __getitem__"
+   },
+   "thought": ""
+  },
+  {
+   "t": 623.12,
+   "kind": "result",
+   "step": 20,
+   "tool": "search",
+   "ok": true,
+   "text": "more_itertools/more.py:476:    def __getitem__(self, index):\nmore_itertools/more.py:1236:    def __getitem__(self, value):\nmore_itertools/more.py:2381:    def __getitem__(self, key):\nmore_itertools/more.py:2712:    def __getitem__(self, key):\nmore_itertools/more.py:2975:    def __getitem__(self, index):\nmore_itertools/more.py:3160:    def __getitem__(self, index):\n"
+  },
+  {
+   "t": 657.17,
+   "kind": "tool",
+   "step": 21,
+   "tool": "read_file",
+   "args": {
+    "end": 1260,
+    "start": 1200,
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 657.21,
+   "kind": "result",
+   "step": 21,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/more.py, lines 1200 to 1260 of 5641\n 1200      def _get_values(self, value):\n 1201          \"\"\"\n 1202          Helper to yield items from the parent iterator that match *value*.\n 1203          Items that don't match are stored in the local cache as they\n 1204          are encountered.\n 1205          \"\"\"\n 1206          while True:\n 1207              # If we've cached some items that match the target value, emit\n 1208              # the first one and evict it from the cache.\n 1209              if self._cache.get(value):\n 1210                  yield self._cache[value].popleft()\n 1211              # Otherwise we need to advance the parent iterator to search for\n 1212              # a matching item, caching the rest.\n 1213              else:\n 1214                  while True:\n 1215                      try:\n 1216                          item = next(self._it)\n 1217                      except StopIteration:\n 1218                          return\n 1219                      item_value = self._key(item)\n 1220                      if item_value == value:\n 1221                          if value not in self._cache:\n 1222                              self._cache[value] = deque()\n 1223                          yield item\n 1224                          break\n 1225                      elif self._validator(item_value):\n 1226                          self._cache[item_value].append(item)\n 1227  \n 1228      def __iter__(self):\n 1229          for item in self._it:\n 1230              item_value = self._key(item)\n 1231              if self._validator(item_value):\n 1232            "
+  },
+  {
+   "t": 702.51,
+   "kind": "tool",
+   "step": 22,
+   "tool": "read_file",
+   "args": {
+    "end": 1205,
+    "start": 1180,
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 702.55,
+   "kind": "result",
+   "step": 22,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/more.py, lines 1180 to 1205 of 5641\n 1180  \n 1181      def __init__(self, iterable, key, validator=None):\n 1182          self._it = iter(iterable)\n 1183          self._key = key\n 1184          self._cache = defaultdict(deque)\n 1185          self._validator = validator if validator is not None else (lambda x: True)\n 1186  \n 1187      def __contains__(self, value):\n 1188          if not self._validator(value):\n 1189              return False\n 1190  \n 1191          try:\n 1192              item = next(self[value])\n 1193          except StopIteration:\n 1194              return False\n 1195          else:\n 1196              self._cache[value].appendleft(item)\n 1197  \n 1198          return True\n 1199  \n 1200      def _get_values(self, value):\n 1201          \"\"\"\n 1202          Helper to yield items from the parent iterator that match *value*.\n 1203          Items that don't match are stored in the local cache as they\n 1204          are encountered.\n 1205          \"\"\""
+  },
+  {
+   "t": 750.47,
+   "kind": "tool",
+   "step": 23,
+   "tool": "search",
+   "args": {
+    "path": "more_itertools/more.py",
+    "query": "_validator"
+   },
+   "thought": ""
+  },
+  {
+   "t": 750.51,
+   "kind": "result",
+   "step": 23,
+   "tool": "search",
+   "ok": true,
+   "text": "more_itertools/more.py:1185:        self._validator = validator if validator is not None else (lambda x: True)\nmore_itertools/more.py:1188:        if not self._validator(value):\nmore_itertools/more.py:1225:                    elif self._validator(item_value):\nmore_itertools/more.py:1231:            if self._validator(item_value):\nmore_itertools/more.py:1237:        if not self._validator(value):\n"
+  },
+  {
+   "t": 787.26,
+   "kind": "tool",
+   "step": 24,
+   "tool": "read_file",
+   "args": {
+    "end": 1260,
+    "start": 1195,
+    "path": "more_itertools/more.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 787.3,
+   "kind": "result",
+   "step": 24,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/more.py, lines 1195 to 1260 of 5641\n 1195          else:\n 1196              self._cache[value].appendleft(item)\n 1197  \n 1198          return True\n 1199  \n 1200      def _get_values(self, value):\n 1201          \"\"\"\n 1202          Helper to yield items from the parent iterator that match *value*.\n 1203          Items that don't match are stored in the local cache as they\n 1204          are encountered.\n 1205          \"\"\"\n 1206          while True:\n 1207              # If we've cached some items that match the target value, emit\n 1208              # the first one and evict it from the cache.\n 1209              if self._cache.get(value):\n 1210                  yield self._cache[value].popleft()\n 1211              # Otherwise we need to advance the parent iterator to search for\n 1212              # a matching item, caching the rest.\n 1213              else:\n 1214                  while True:\n 1215                      try:\n 1216                          item = next(self._it)\n 1217                      except StopIteration:\n 1218                          return\n 1219                      item_value = self._key(item)\n 1220                      if item_value == value:\n 1221                          if value not in self._cache:\n 1222                              self._cache[value] = deque()\n 1223                          yield item\n 1224                          break\n 1225                      elif self._validator(item_value):\n 1226                          self._cache[item_value].append(item)\n 1227  \n 1228      def __iter__(self):\n 1229          for item in self._i"
+  },
+  {
+   "t": 836.36,
+   "kind": "tool",
+   "step": 25,
+   "tool": "check_fix",
+   "args": {
+    "timeout": 100000
+   },
+   "thought": ""
+  },
+  {
+   "t": 836.64,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": false,
+   "reason": "The reproduction test still fails.",
+   "detail": "assert [1, 2, 3] == [2, 3]\n  \n  At index 0 diff: 1 != 2\n  Left contains one more item: 3\n  Use -v to get more diff\ntest_goldseam_repro.py:18: in test_bucket_falsey_validator_does_not_override\n    assert list(source) == [2, 3]\nE   assert [1, 2, 3] == [2, 3]\nE     \nE     At index 0 diff: 1 != 2\nE     Left contains one more item: 3\nE     Use -v to get more diff"
+  },
+  {
+   "t": 836.68,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "reproduced",
+   "reason": "3 fixes failed before a fix passed the checks. The bug itself is proven."
+  },
+  {
+   "t": 836.68,
+   "kind": "verdict",
+   "verdict": "reproduced",
+   "reason": "3 fixes failed before a fix passed the checks. The bug itself is proven.",
+   "summary": "",
+   "winner": 2
+  }
+ ],
+ "case": "more-itertools-1308"
+}
