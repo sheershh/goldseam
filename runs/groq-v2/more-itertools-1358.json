@@ -1,0 +1,382 @@
+{
+ "issue": {
+  "repo": "more-itertools/more-itertools",
+  "number": 1358,
+  "title": "random_product consumes ignored inputs when repeat is zero",
+  "body": "On master at ceafee8ce96f4bc1eb74c528bc247c91d648a0bb, random_product materializes inputs before applying repeat. A zero repeat exhausts a one-shot iterator even though the result is always (). Negative repeat silently returns ().\n\n```python\nfrom more_itertools import random_product\nsource = iter([1, 2, 3])\nrandom_product(source, repeat=0)  # ()\nlist(source)  # []; expected [1, 2, 3]\nrandom_product([1], repeat=-1)  # (); expected ValueError\n```\n\nThe docstring describes selection from itertools.product(*args, repeat=repeat), which skips inputs for zero repeat and rejects negatives. Invalid repeat types also consume inputs before raising TypeError.\n\nA minimal patch validates repeat with the integer index protocol before constructing pools and returns early for zero. Four regression subtests fail on the original implementation; the patched suite passes all 939 tests on Python 3.12/Linux. This concerns random_product, separate from #1259/#1340 for other helpers.",
+  "url": "https://github.com/more-itertools/more-itertools/issues/1358",
+  "base": "b5cbdc3cf01246f15f3f491c33072919acf22bec",
+  "state": "closed"
+ },
+ "model": "openai/gpt-oss-120b",
+ "provider": "groq",
+ "usage": {
+  "openai/gpt-oss-120b": {
+   "tokens_in": 6025,
+   "tokens_out": 1683,
+   "tokens_cached": 256,
+   "calls": 4,
+   "waited": 4.2,
+   "thinking": 3.0
+  },
+  "openai/gpt-oss-20b": {
+   "tokens_in": 12748,
+   "tokens_out": 4498,
+   "tokens_cached": 256,
+   "calls": 6,
+   "waited": 101.2,
+   "thinking": 6.2
+  }
+ },
+ "finished": "2026-12-28T17:37:37+00:00",
+ "outcome": {
+  "verdict": "verified",
+  "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+  "patch": "diff --git a/more_itertools/recipes.py b/more_itertools/recipes.py\nindex 7c458d3..4bc6ec1 100644\n--- a/more_itertools/recipes.py\n+++ b/more_itertools/recipes.py\n@@ -601,7 +601,16 @@ def random_product(*iterables, repeat=1):\n     ``itertools.product(*args, repeat=repeat)``.\n \n     \"\"\"\n-    pools = tuple(map(tuple, iterables)) * repeat\n+    # Validate repeat\n+    try:\n+        repeat_index = int(repeat)\n+    except Exception as exc:\n+        raise TypeError(\"repeat must be an integer\") from exc\n+    if repeat_index < 0:\n+        raise ValueError(\"repeat must be non-negative\")\n+    if repeat_index == 0:\n+        return ()\n+    pools = tuple(map(tuple, iterables)) * repeat_index\n     return tuple(map(choice, pools))\n \n \n",
+  "test": "import pytest\n\nfrom more_itertools import random_product\n\n\ndef test_zero_repeat_does_not_consume():\n    source = iter([1, 2, 3])\n    result = random_product(source, repeat=0)\n    assert result == ()\n    # source should still be intact\n    assert list(source) == [1, 2, 3]\n\n\ndef test_negative_repeat_raises_valueerror_and_does_not_consume():\n    source = iter([1])\n    with pytest.raises(ValueError):\n        random_product(source, repeat=-1)\n    # source should still be intact\n    assert list(source) == [1]\n\n\ndef test_non_integer_repeat_raises_typeerror_and_does_not_consume():\n    source = iter([1, 2])\n    with pytest.raises(TypeError):\n        random_product(source, repeat='foo')\n    # source should still be intact\n    assert list(source) == [1, 2]",
+  "summary": "The bug arose because `random_product` used the raw `repeat` argument to build the `pools` tuple, so even a `repeat` of 0 still iterated over the supplied iterables and exhausted them, causing unintended consumption of ignored inputs. The patch adds validation for `repeat`, ensuring it’s an integer ≥ 0, returns an empty tuple immediately when `repeat` is 0, and then builds the pools using the validated repeat count. This prevents any input consumption when no repetitions are requested.",
+  "winner": 2,
+  "attempts": [
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/more_itertools/recipes.py b/more_itertools/recipes.py\nindex 7c458d3..bb21602 100644\n--- a/more_itertools/recipes.py\n+++ b/more_itertools/recipes.py\n@@ -601,6 +601,16 @@ def random_product(*iterables, repeat=1):\n     ``itertools.product(*args, repeat=repeat)``.\n \n     \"\"\"\n+    # Validate repeat using the integer index protocol\n+    from operator import index as _index\n+    try:\n+        repeat = _index(repeat)\n+    except Exception as exc:\n+        raise TypeError(\"repeat must be an integer\") from exc\n+    if repeat < 0:\n+        raise ValueError(\"repeat must be non-negative\")\n+    if repeat == 0:\n+        return ()\n     pools = tuple(map(tuple, iterables)) * repeat\n     return tuple(map(choice, pools))\n \n",
+    "test": "import pytest\nfrom more_itertools import random_product\n\ndef test_random_product_repeat_zero_does_not_consume():\n    source = iter([1, 2, 3])\n    result = random_product(source, repeat=0)\n    assert result == ()\n    # The source iterator should remain untouched\n    assert list(source) == [1, 2, 3]\n\ndef test_random_product_negative_repeat_raises():\n    with pytest.raises(ValueError):\n        random_product([1], repeat=-1)\n\ndef test_random_product_invalid_repeat_type_raises_and_preserves_iterator():\n    source = iter([1, 2])\n    with pytest.raises(TypeError):\n        random_product(source, repeat='foo')\n    # The source iterator should remain untouched\n    assert list(source) == [1, 2]\n",
+    "evidence": "assert [] == [1, 2, 3]\n  \n  Right contains 3 more items, first extra item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:9: in test_random_product_repeat_zero_does_not_consume\n    assert list(source) == [1, 2, 3]\nE   assert [] == [1, 2, 3]\nE     \nE     Right contains 3 more items, first extra item: 1\nE     Use -v to get more diff",
+    "steps": 3,
+    "seconds": 33.9,
+    "n": 1,
+    "model": "openai/gpt-oss-120b",
+    "judge": {
+     "solved": false,
+     "passed": 0,
+     "needed": 1,
+     "broke": 0
+    }
+   },
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/more_itertools/recipes.py b/more_itertools/recipes.py\nindex 7c458d3..4bc6ec1 100644\n--- a/more_itertools/recipes.py\n+++ b/more_itertools/recipes.py\n@@ -601,7 +601,16 @@ def random_product(*iterables, repeat=1):\n     ``itertools.product(*args, repeat=repeat)``.\n \n     \"\"\"\n-    pools = tuple(map(tuple, iterables)) * repeat\n+    # Validate repeat\n+    try:\n+        repeat_index = int(repeat)\n+    except Exception as exc:\n+        raise TypeError(\"repeat must be an integer\") from exc\n+    if repeat_index < 0:\n+        raise ValueError(\"repeat must be non-negative\")\n+    if repeat_index == 0:\n+        return ()\n+    pools = tuple(map(tuple, iterables)) * repeat_index\n     return tuple(map(choice, pools))\n \n \n",
+    "test": "import pytest\n\nfrom more_itertools import random_product\n\n\ndef test_zero_repeat_does_not_consume():\n    source = iter([1, 2, 3])\n    result = random_product(source, repeat=0)\n    assert result == ()\n    # source should still be intact\n    assert list(source) == [1, 2, 3]\n\n\ndef test_negative_repeat_raises_valueerror_and_does_not_consume():\n    source = iter([1])\n    with pytest.raises(ValueError):\n        random_product(source, repeat=-1)\n    # source should still be intact\n    assert list(source) == [1]\n\n\ndef test_non_integer_repeat_raises_typeerror_and_does_not_consume():\n    source = iter([1, 2])\n    with pytest.raises(TypeError):\n        random_product(source, repeat='foo')\n    # source should still be intact\n    assert list(source) == [1, 2]",
+    "evidence": "assert [] == [1, 2, 3]\n  \n  Right contains 3 more items, first extra item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:11: in test_zero_repeat_does_not_consume\n    assert list(source) == [1, 2, 3]\nE   assert [] == [1, 2, 3]\nE     \nE     Right contains 3 more items, first extra item: 1\nE     Use -v to get more diff",
+    "steps": 6,
+    "seconds": 131.5,
+    "n": 2,
+    "model": "openai/gpt-oss-20b",
+    "judge": {
+     "solved": false,
+     "passed": 0,
+     "needed": 1,
+     "broke": 0
+    }
+   }
+  ],
+  "steps": 9,
+  "seconds": 217.1,
+  "tokens_in": 18773,
+  "tokens_out": 6181,
+  "baseline_passed": 775
+ },
+ "judge": {
+  "solved": false,
+  "passed": 0,
+  "needed": 1,
+  "broke": 0
+ },
+ "events": [
+  {
+   "t": 0,
+   "kind": "issue",
+   "repo": "more-itertools/more-itertools",
+   "number": 1358,
+   "title": "random_product consumes ignored inputs when repeat is zero",
+   "body": "On master at ceafee8ce96f4bc1eb74c528bc247c91d648a0bb, random_product materializes inputs before applying repeat. A zero repeat exhausts a one-shot iterator even though the result is always (). Negative repeat silently returns ().\n\n```python\nfrom more_itertools import random_product\nsource = iter([1, 2, 3])\nrandom_product(source, repeat=0)  # ()\nlist(source)  # []; expected [1, 2, 3]\nrandom_product([1], repeat=-1)  # (); expected ValueError\n```\n\nThe docstring describes selection from itertools.product(*args, repeat=repeat), which skips inputs for zero repeat and rejects negatives. Invalid repeat types also consume inputs before raising TypeError.\n\nA minimal patch validates repeat with the integer index protocol before constructing pools and returns early for zero. Four regression subtests fail on the original implementation; the patched suite passes all 939 tests on Python 3.12/Linux. This concerns random_product, separate from #1259/#1340 for other helpers.",
+   "url": "https://github.com/more-itertools/more-itertools/issues/1358",
+   "base": "b5cbdc3cf01246f15f3f491c33072919acf22bec",
+   "state": "closed"
+  },
+  {
+   "t": 0.0,
+   "kind": "stage",
+   "stage": "prepare"
+  },
+  {
+   "t": 0.37,
+   "kind": "files",
+   "files": [
+    {
+     "path": "more_itertools/more.py",
+     "lines": 5674
+    },
+    {
+     "path": "more_itertools/recipes.py",
+     "lines": 1617
+    },
+    {
+     "path": "more_itertools/__init__.py",
+     "lines": 6
+    }
+   ]
+  },
+  {
+   "t": 3.51,
+   "kind": "sealed"
+  },
+  {
+   "t": 49.18,
+   "kind": "baseline",
+   "passed": 775,
+   "failed": 0
+  },
+  {
+   "t": 49.3,
+   "kind": "attempt",
+   "n": 1
+  },
+  {
+   "t": 49.83,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 50.88,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\nfrom more_itertools import random_product\n\ndef test_random_product_repeat_zero_does_not_consume():\n    source = iter([1, 2, 3])\n    result = random_product(source, repeat=0)\n    assert result == ()\n    # The source iterator should remain untouched\n    assert list(source) == [1, 2, 3]\n\ndef test_random_product_negative_repeat_raises():\n    with pytest.raises(ValueError):\n        random_product([1], repeat=-1)\n\ndef test_random_product_invalid_repeat_type_raises_and_preserves_iterator():\n    source = iter([1, 2])\n    with pytest.raises(TypeError):\n        random_product(source, repeat='foo')\n    # The source iterator should remain untouched\n    assert list(source) == [1, 2]\n"
+   },
+   "thought": ""
+  },
+  {
+   "t": 51.86,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert [] == [1, 2, 3]\n  \n  Right contains 3 more items, first extra item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:9: in test_random_product_repeat_zero_does_not_consume\n    assert list(source) == [1, 2, 3]\nE   assert [] == [1, 2, 3]\nE     \nE     Right contains 3 more items, first extra item: 1\nE     Use -v to get more diff",
+   "code": "import pytest\nfrom more_itertools import random_product\n\ndef test_random_product_repeat_zero_does_not_consume():\n    source = iter([1, 2, 3])\n    result = random_product(source, repeat=0)\n    assert result == ()\n    # The source iterator should remain untouched\n    assert list(source) == [1, 2, 3]\n\ndef test_random_product_negative_repeat_raises():\n    with pytest.raises(ValueError):\n        random_product([1], repeat=-1)\n\ndef test_random_product_invalid_repeat_type_raises_and_preserves_iterator():\n    source = iter([1, 2])\n    with pytest.raises(TypeError):\n        random_product(source, repeat='foo')\n    # The source iterator should remain untouched\n    assert list(source) == [1, 2]\n"
+  },
+  {
+   "t": 51.86,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 53.12,
+   "kind": "tool",
+   "step": 2,
+   "tool": "edit_file",
+   "args": {
+    "new": "def random_product(*iterables, repeat=1):\n    \"\"\"Draw an item at random from each of the input iterables.\n\n        >>> random_product('abc', range(4), 'XYZ')  # doctest:+SKIP\n        ('c', 3, 'Z')\n\n    If *repeat* is provided as a keyword argument, that many items will be\n    drawn from each iterable.\n\n        >>> random_product('abcd', range(4), repeat=2)  # doctest:+SKIP\n        ('a', 2, 'd', 3)\n\n    This is equivalent to taking a random selection from\n    ``itertools.product(*args, repeat=repeat)``.\n\n    \"\"\"\n    # Validate repeat using the integer index protocol\n    from operator import index as _index\n    try:\n        repeat = _index(repeat)\n    except Exception as exc:\n        raise Typ …",
+    "old": "def random_product(*iterables, repeat=1):\n    \"\"\"Draw an item at random from each of the input iterables.\n\n        >>> random_product('abc', range(4), 'XYZ')  # doctest:+SKIP\n        ('c', 3, 'Z')\n\n    If *repeat* is provided as a keyword argument, that many items will be\n    drawn from each iterable.\n\n        >>> random_product('abcd', range(4), repeat=2)  # doctest:+SKIP\n        ('a', 2, 'd', 3)\n\n    This is equivalent to taking a random selection from\n    ``itertools.product(*args, repeat=repeat)``.\n\n    \"\"\"\n    pools = tuple(map(tuple, iterables)) * repeat\n    return tuple(map(choice, pools))",
+    "path": "more_itertools/recipes.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 53.43,
+   "kind": "edit",
+   "path": "more_itertools/recipes.py",
+   "diff": "--- more_itertools/recipes.py\n+++ more_itertools/recipes.py\n@@ -602,4 +602,14 @@\n \n     \"\"\"\n+    # Validate repeat using the integer index protocol\n+    from operator import index as _index\n+    try:\n+        repeat = _index(repeat)\n+    except Exception as exc:\n+        raise TypeError(\"repeat must be an integer\") from exc\n+    if repeat < 0:\n+        raise ValueError(\"repeat must be non-negative\")\n+    if repeat == 0:\n+        return ()\n     pools = tuple(map(tuple, iterables)) * repeat\n     return tuple(map(choice, pools))\n"
+  },
+  {
+   "t": 53.43,
+   "kind": "result",
+   "step": 2,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- more_itertools/recipes.py\n+++ more_itertools/recipes.py\n@@ -602,4 +602,14 @@\n \n     \"\"\"\n+    # Validate repeat using the integer index protocol\n+    from operator import index as _index\n+    try:\n+        repeat = _index(repeat)\n+    except Exception as exc:\n+        raise TypeError(\"repeat must be an integer\") from exc\n+    if repeat < 0:\n+        raise ValueError(\"repeat must be non-negative\")\n+    if repeat == 0:\n+        return ()\n     pools = tuple(map(tuple, iterables)) * repeat\n     return tuple(map(choice, pools))\n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 57.82,
+   "kind": "tool",
+   "step": 3,
+   "tool": "check_fix",
+   "args": {},
+   "thought": ""
+  },
+  {
+   "t": 83.16,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": true,
+   "reason": "The reproduction passes and all 775 earlier passing tests still pass.",
+   "detail": ""
+  },
+  {
+   "t": 83.22,
+   "kind": "attempt_end",
+   "n": 1,
+   "verdict": "verified",
+   "reason": "The bug was reproduced, and the fix passes every check."
+  },
+  {
+   "t": 83.34,
+   "kind": "attempt",
+   "n": 2
+  },
+  {
+   "t": 83.86,
+   "kind": "stage",
+   "stage": "reproduce"
+  },
+  {
+   "t": 84.83,
+   "kind": "tool",
+   "step": 1,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\n\nfrom more_itertools import random_product\n\n# 1. zero repeat should not consume iterator\nsource = iter([1, 2, 3])\nassert random_product(source, repeat=0) == ()\n# source should remain unconsumed\nassert list(source) == [1, 2, 3]\n\n# 2. negative repeat should raise ValueError and not consume iterator\nsource_neg = iter([1])\nwith pytest.raises(ValueError):\n    random_product(source_neg, repeat=-1)\n# source should remain unconsumed\nassert list(source_neg) == [1]\n\n# 3. non-integer repeat should raise TypeError and not consume iterator\nsource_nonint = iter([1, 2])\nwith pytest.raises(TypeError):\n    random_product(source_nonint, repeat='foo')\n# source should remain unconsumed\nassert list …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 85.95,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "The test itself is broken, so its failure proves nothing.",
+   "detail": "collection failure\ntest_goldseam_repro.py:9: in <module>\n    assert list(source) == [1, 2, 3]\nE   assert [] == [1, 2, 3]\nE    +  where [] = list(<list_iterator object at 0x7f101acc21d0>)",
+   "code": "import pytest\n\nfrom more_itertools import random_product\n\n# 1. zero repeat should not consume iterator\nsource = iter([1, 2, 3])\nassert random_product(source, repeat=0) == ()\n# source should remain unconsumed\nassert list(source) == [1, 2, 3]\n\n# 2. negative repeat should raise ValueError and not consume iterator\nsource_neg = iter([1])\nwith pytest.raises(ValueError):\n    random_product(source_neg, repeat=-1)\n# source should remain unconsumed\nassert list(source_neg) == [1]\n\n# 3. non-integer repeat should raise TypeError and not consume iterator\nsource_nonint = iter([1, 2])\nwith pytest.raises(TypeError):\n    random_product(source_nonint, repeat='foo')\n# source should remain unconsumed\nassert list(source_nonint) == [1, 2]\n"
+  },
+  {
+   "t": 86.87,
+   "kind": "tool",
+   "step": 2,
+   "tool": "read_file",
+   "args": {
+    "end": 200,
+    "path": "more_itertools/__init__.py",
+    "start": 1
+   },
+   "thought": ""
+  },
+  {
+   "t": 86.93,
+   "kind": "result",
+   "step": 2,
+   "tool": "read_file",
+   "ok": true,
+   "text": "more_itertools/__init__.py, lines 1 to 6 of 6\n    1  \"\"\"More routines for operating on iterables, beyond itertools\"\"\"\n    2  \n    3  from .more import *  # noqa\n    4  from .recipes import *  # noqa\n    5  \n    6  __version__ = '11.2.1'"
+  },
+  {
+   "t": 88.34,
+   "kind": "tool",
+   "step": 3,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\n\nfrom more_itertools import random_product\n\n# 1. repeat=0 should not consume the iterable\nsource = iter([1, 2, 3])\nresult = random_product(source, repeat=0)\nassert result == ()\n# the source should still contain the original elements\nassert list(source) == [1, 2, 3]\n\n# 2. negative repeat should raise ValueError and not consume the iterable\nsource_neg = iter([1])\nwith pytest.raises(ValueError):\n    random_product(source_neg, repeat=-1)\n# the source should still contain the original elements\nassert list(source_neg) == [1]\n\n# 3. non-integer repeat should raise TypeError and not consume the iterable\nsource_nonint = iter([1, 2])\nwith pytest.raises(TypeError):\n    random_product(sourc …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 89.45,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": false,
+   "reason": "The test itself is broken, so its failure proves nothing.",
+   "detail": "collection failure\ntest_goldseam_repro.py:10: in <module>\n    assert list(source) == [1, 2, 3]\nE   assert [] == [1, 2, 3]\nE    +  where [] = list(<list_iterator object at 0x7fb60a50eda0>)",
+   "code": "import pytest\n\nfrom more_itertools import random_product\n\n# 1. repeat=0 should not consume the iterable\nsource = iter([1, 2, 3])\nresult = random_product(source, repeat=0)\nassert result == ()\n# the source should still contain the original elements\nassert list(source) == [1, 2, 3]\n\n# 2. negative repeat should raise ValueError and not consume the iterable\nsource_neg = iter([1])\nwith pytest.raises(ValueError):\n    random_product(source_neg, repeat=-1)\n# the source should still contain the original elements\nassert list(source_neg) == [1]\n\n# 3. non-integer repeat should raise TypeError and not consume the iterable\nsource_nonint = iter([1, 2])\nwith pytest.raises(TypeError):\n    random_product(source_nonint, repeat='foo')\n# the source should still contain the original elements\nassert list(source_nonint) == [1, 2]"
+  },
+  {
+   "t": 107.39,
+   "kind": "tool",
+   "step": 4,
+   "tool": "write_test",
+   "args": {
+    "code": "import pytest\n\nfrom more_itertools import random_product\n\n\ndef test_zero_repeat_does_not_consume():\n    source = iter([1, 2, 3])\n    result = random_product(source, repeat=0)\n    assert result == ()\n    # source should still be intact\n    assert list(source) == [1, 2, 3]\n\n\ndef test_negative_repeat_raises_valueerror_and_does_not_consume():\n    source = iter([1])\n    with pytest.raises(ValueError):\n        random_product(source, repeat=-1)\n    # source should still be intact\n    assert list(source) == [1]\n\n\ndef test_non_integer_repeat_raises_typeerror_and_does_not_consume():\n    source = iter([1, 2])\n    with pytest.raises(TypeError):\n        random_product(source, repeat='foo')\n    # source s …"
+   },
+   "thought": ""
+  },
+  {
+   "t": 108.36,
+   "kind": "gate",
+   "gate": "reproduction",
+   "ok": true,
+   "reason": "The test fails on the unfixed code.",
+   "detail": "assert [] == [1, 2, 3]\n  \n  Right contains 3 more items, first extra item: 1\n  Use -v to get more diff\ntest_goldseam_repro.py:11: in test_zero_repeat_does_not_consume\n    assert list(source) == [1, 2, 3]\nE   assert [] == [1, 2, 3]\nE     \nE     Right contains 3 more items, first extra item: 1\nE     Use -v to get more diff",
+   "code": "import pytest\n\nfrom more_itertools import random_product\n\n\ndef test_zero_repeat_does_not_consume():\n    source = iter([1, 2, 3])\n    result = random_product(source, repeat=0)\n    assert result == ()\n    # source should still be intact\n    assert list(source) == [1, 2, 3]\n\n\ndef test_negative_repeat_raises_valueerror_and_does_not_consume():\n    source = iter([1])\n    with pytest.raises(ValueError):\n        random_product(source, repeat=-1)\n    # source should still be intact\n    assert list(source) == [1]\n\n\ndef test_non_integer_repeat_raises_typeerror_and_does_not_consume():\n    source = iter([1, 2])\n    with pytest.raises(TypeError):\n        random_product(source, repeat='foo')\n    # source should still be intact\n    assert list(source) == [1, 2]"
+  },
+  {
+   "t": 108.36,
+   "kind": "stage",
+   "stage": "repair"
+  },
+  {
+   "t": 134.36,
+   "kind": "tool",
+   "step": 5,
+   "tool": "edit_file",
+   "args": {
+    "new": "    # Validate repeat\n    try:\n        repeat_index = int(repeat)\n    except Exception as exc:\n        raise TypeError(\"repeat must be an integer\") from exc\n    if repeat_index < 0:\n        raise ValueError(\"repeat must be non-negative\")\n    if repeat_index == 0:\n        return ()\n    pools = tuple(map(tuple, iterables)) * repeat_index\n    return tuple(map(choice, pools))",
+    "old": "    pools = tuple(map(tuple, iterables)) * repeat\n    return tuple(map(choice, pools))",
+    "path": "more_itertools/recipes.py"
+   },
+   "thought": ""
+  },
+  {
+   "t": 134.68,
+   "kind": "edit",
+   "path": "more_itertools/recipes.py",
+   "diff": "--- more_itertools/recipes.py\n+++ more_itertools/recipes.py\n@@ -602,5 +602,14 @@\n \n     \"\"\"\n-    pools = tuple(map(tuple, iterables)) * repeat\n+    # Validate repeat\n+    try:\n+        repeat_index = int(repeat)\n+    except Exception as exc:\n+        raise TypeError(\"repeat must be an integer\") from exc\n+    if repeat_index < 0:\n+        raise ValueError(\"repeat must be non-negative\")\n+    if repeat_index == 0:\n+        return ()\n+    pools = tuple(map(tuple, iterables)) * repeat_index\n     return tuple(map(choice, pools))\n \n"
+  },
+  {
+   "t": 134.68,
+   "kind": "result",
+   "step": 5,
+   "tool": "edit_file",
+   "ok": true,
+   "text": "Changed.\n--- more_itertools/recipes.py\n+++ more_itertools/recipes.py\n@@ -602,5 +602,14 @@\n \n     \"\"\"\n-    pools = tuple(map(tuple, iterables)) * repeat\n+    # Validate repeat\n+    try:\n+        repeat_index = int(repeat)\n+    except Exception as exc:\n+        raise TypeError(\"repeat must be an integer\") from exc\n+    if repeat_index < 0:\n+        raise ValueError(\"repeat must be non-negative\")\n+    if repeat_index == 0:\n+        return ()\n+    pools = tuple(map(tuple, iterables)) * repeat_index\n     return tuple(map(choice, pools))\n \n\nCall check_fix when the edit is complete."
+  },
+  {
+   "t": 195.1,
+   "kind": "tool",
+   "step": 6,
+   "tool": "check_fix",
+   "args": {
+    "timeout": 100000
+   },
+   "thought": ""
+  },
+  {
+   "t": 214.73,
+   "kind": "gate",
+   "gate": "repair",
+   "ok": true,
+   "reason": "The reproduction passes and all 775 earlier passing tests still pass.",
+   "detail": ""
+  },
+  {
+   "t": 214.8,
+   "kind": "attempt_end",
+   "n": 2,
+   "verdict": "verified",
+   "reason": "The bug was reproduced, and the fix passes every check."
+  },
+  {
+   "t": 215.71,
+   "kind": "cross",
+   "patch": 2,
+   "test": 1,
+   "ok": true
+  },
+  {
+   "t": 216.61,
+   "kind": "cross",
+   "patch": 1,
+   "test": 2,
+   "ok": true
+  },
+  {
+   "t": 217.13,
+   "kind": "verdict",
+   "verdict": "verified",
+   "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+   "summary": "The bug arose because `random_product` used the raw `repeat` argument to build the `pools` tuple, so even a `repeat` of 0 still iterated over the supplied iterables and exhausted them, causing unintended consumption of ignored inputs. The patch adds validation for `repeat`, ensuring it’s an integer ≥ 0, returns an empty tuple immediately when `repeat` is 0, and then builds the pools using the validated repeat count. This prevents any input consumption when no repetitions are requested.",
+   "winner": 2
+  }
+ ],
+ "case": "more-itertools-1358"
+}

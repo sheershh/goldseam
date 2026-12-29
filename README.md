@@ -66,7 +66,7 @@ llama-server -hf ggml-org/gpt-oss-20b-GGUF --port 8091 -c 32768 --jinja
 uv run goldseam --sandbox docker --model gpt-oss-20b fix https://github.com/owner/repo/issues/123
 ```
 
-`--provider gemini`, `groq` or `openrouter` uses a hosted model instead, with the key in `GEMINI_API_KEY`, `GROQ_API_KEY` or `OPENROUTER_API_KEY`. Only gpt-oss-20b has been benchmarked.
+`--provider gemini`, `groq` or `openrouter` uses a hosted model instead, with the key in `GEMINI_API_KEY`, `GROQ_API_KEY` or `OPENROUTER_API_KEY`. The benchmark above used gpt-oss-20b on its own. On Groq's free plan, where gpt-oss-120b and gpt-oss-20b each make an attempt, a small trial on five of the easier bugs fixed 3 and claimed 4 (`runs/groq-v2`). An earlier trial (`runs/groq-v1`) fixed 1 of the 5 because of a bug in how Goldseam read line numbers.
 
 To rerun the benchmark for free, fork the repository and start the `bench` workflow.
 
