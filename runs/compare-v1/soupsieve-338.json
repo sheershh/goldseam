@@ -1,0 +1,31 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 28.8,
+  "log": "sitive - assert not True\n1 failed in 0.20s\n\nwatched 1 functions, kept 310 calls, missed 1\n",
+  "calls": 2000,
+  "worked": 482,
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 39,
+   "side": 0,
+   "other": 0
+  },
+  "fix 3": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 39,
+   "side": 0,
+   "other": 0
+  },
+  "pair 2 3": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ }
+}

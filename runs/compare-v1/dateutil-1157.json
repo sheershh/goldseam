@@ -1,0 +1,88 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 21.3,
+  "log": "ativedelta(...\n1 failed, 1 warning in 0.02s\n\nwatched 2 functions, kept 96 calls, missed 0\n",
+  "calls": 351,
+  "worked": 351,
+  "fix 2": {
+   "right": false,
+   "verdict": "reproduced",
+   "changed": 98,
+   "side": 45,
+   "other": 53
+  },
+  "fix 3": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 53,
+   "side": 0,
+   "other": 0
+  },
+  "pair 2 3": {
+   "only first": 45,
+   "only second": 0,
+   "differ": 53,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": [
+    {
+     "call": "relativedelta(year=1).__eq__(0)",
+     "before": "NotImplemented",
+     "fix 2": "False",
+     "fix 3": "NotImplemented",
+     "theirs": "NotImplemented"
+    },
+    {
+     "call": "relativedelta(year=1).__eq__(1)",
+     "before": "NotImplemented",
+     "fix 2": "False",
+     "fix 3": "NotImplemented",
+     "theirs": "NotImplemented"
+    },
+    {
+     "call": "relativedelta(year=1).__eq__(2)",
+     "before": "NotImplemented",
+     "fix 2": "False",
+     "fix 3": "NotImplemented",
+     "theirs": "NotImplemented"
+    },
+    {
+     "call": "relativedelta(year=1).__eq__(3)",
+     "before": "NotImplemented",
+     "fix 2": "False",
+     "fix 3": "NotImplemented",
+     "theirs": "NotImplemented"
+    },
+    {
+     "call": "relativedelta(hours=+1).__ne__(1)",
+     "before": "False",
+     "fix 2": "True",
+     "fix 3": "NotImplemented",
+     "theirs": "NotImplemented"
+    },
+    {
+     "call": "relativedelta(hours=+1).__ne__(2)",
+     "before": "False",
+     "fix 2": "True",
+     "fix 3": "NotImplemented",
+     "theirs": "NotImplemented"
+    },
+    {
+     "call": "relativedelta(hours=+1).__ne__(0)",
+     "before": "False",
+     "fix 2": "True",
+     "fix 3": "NotImplemented",
+     "theirs": "NotImplemented"
+    },
+    {
+     "call": "relativedelta(hours=+1).__ne__(3)",
+     "before": "False",
+     "fix 2": "True",
+     "fix 3": "NotImplemented",
+     "theirs": "NotImplemented"
+    }
+   ]
+  }
+ }
+}

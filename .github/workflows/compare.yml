@@ -2,9 +2,6 @@
 name: compare
 on:
   workflow_dispatch:
-  push:
-    branches: [neighbours]
-    paths: [goldseam/probe.py, goldseam/neighbours.py, bench/compare.py]
 permissions:
   contents: read
 jobs:

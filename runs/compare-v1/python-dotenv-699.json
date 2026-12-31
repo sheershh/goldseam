@@ -1,0 +1,77 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 4.2,
+  "log": "ts_zero - AssertionErro...\n1 failed in 0.11s\n\nwatched 1 functions, kept 0 calls, missed 0\n",
+  "calls": 0,
+  "worked": 0,
+  "fix 1": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ },
+ "groq-v1": {
+  "seconds": 4.1,
+  "log": "ssertionError: assert 1...\n1 failed in 0.08s\n\nwatched 1 functions, kept 0 calls, missed 0\n",
+  "calls": 0,
+  "worked": 0,
+  "fix 1": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ },
+ "groq-v2": {
+  "seconds": 4.1,
+  "log": "turns_zero - AssertionE...\n1 failed in 0.08s\n\nwatched 1 functions, kept 0 calls, missed 0\n",
+  "calls": 0,
+  "worked": 0,
+  "fix 1": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ }
+}

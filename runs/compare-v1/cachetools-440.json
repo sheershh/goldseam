@@ -1,0 +1,60 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 12.3,
+  "log": "ror: '<' not supported...\n1 failed in 0.04s\n\nwatched 1 functions, kept 18 calls, missed 1\n",
+  "calls": 888,
+  "worked": 716,
+  "fix 1": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ },
+ "groq-v2": {
+  "seconds": 12.3,
+  "log": " - TypeError: '<' not ...\n1 failed in 0.04s\n\nwatched 1 functions, kept 18 calls, missed 1\n",
+  "calls": 888,
+  "worked": 716,
+  "fix 1": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ }
+}
