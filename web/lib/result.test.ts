@@ -9,12 +9,12 @@ test("the plain steps follow what happened", () => {
   const all = [e("issue"), e("attempt"), e("gate", { gate: "reproduction", ok: true }), e("gate", { gate: "repair", ok: false }), e("gate", { gate: "repair", ok: true }), e("attempt")];
   expect(all.map((_, i) => phaseOf(all.slice(0, i + 1)))).toEqual([0, 1, 2, 2, 3, 1]);
 });
-test("only a verified repair is called fixed", () => {
+test("only a verified repair is said to pass, and none is called certain", () => {
   expect(answer(out()).good).toBe(true);
   for (const verdict of ["unconfirmed", "reproduced", "unproven"] as const) {
     const a = answer(out({ verdict }));
     expect(a.good).toBe(false);
-    expect(a.title.startsWith("Fixed")).toBe(false);
+    expect(a.title).not.toContain("passed every check");
   }
 });
 test("a separate attempt is only mentioned when it agreed with this repair", () => {

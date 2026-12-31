@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { answer, PHASES, phaseOf, proof, trouble, type LiveRun } from "@/lib/result";
+import { answer, PHASES, phaseOf, proof, READ_BY_HAND, trouble, type LiveRun } from "@/lib/result";
 import { clock, type Run, type RunEvent } from "@/lib/run";
 import { Code, Diff } from "./Code";
 import Player from "./Player";
@@ -65,7 +65,7 @@ export default function Live({ id }: { id: string }) {
             <p>{clock(seconds)} so far. Most take 5 to 15 minutes, and 40 at the most. You can close this tab: the result will be at this address.</p>
           </div>
         )}
-        <p role="status" className="sr">{running ? `Now: ${PHASES[phase]}` : a ? a.title : trouble(run.problem)}</p>
+        <p role="status" className="sr">{running ? `Now: ${PHASES[phase]}` : a ? (READ_BY_HAND[id] ?? a.title) : trouble(run.problem)}</p>
         {error && <p role="alert">{error}</p>}
       </div>
       {!running && (
@@ -73,11 +73,12 @@ export default function Live({ id }: { id: string }) {
           {outcome && a ? (
             <>
               <div>
-                <h2 id="answer" className={a.good ? "good" : undefined}>{a.title}</h2>
+                <h2 id="answer" className={a.good && !READ_BY_HAND[id] ? "good" : undefined}>{READ_BY_HAND[id] ? "It passed every check, but it is not right" : a.title}</h2>
+                {READ_BY_HAND[id] && <p><strong>{READ_BY_HAND[id]}</strong></p>}
                 {a.text && <p>{a.text}</p>}
                 {outcome.summary && <Prose text={outcome.summary} />}
                 {outcome.patch && <><h3>What was checked</h3><ul>{proof(outcome, events).map((line) => <li key={line}>{line}</li>)}</ul></>}
-                {outcome.patch && <p className="care"><strong>Read the change before you use it.</strong> In our small trial, one of four fixes that passed these checks was still wrong.</p>}
+                {outcome.patch && <p className="care"><strong>Read the change before you use it.</strong> These checks can miss things: in our small trial, one of four fixes that passed them was still wrong.</p>}
                 <p className="aside">It took {clock(run.seconds)}. Nothing was posted to GitHub.</p>
               </div>
               <div>

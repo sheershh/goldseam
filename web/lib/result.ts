@@ -23,7 +23,7 @@ export function phaseOf(events: RunEvent[]): number {
 
 /** The answer in one line. Never surer than the checks were. */
 export function answer(o: Outcome): { title: string; text: string; good: boolean } {
-  if (o.verdict === "verified") return { good: true, title: "Fixed, and it passed every check", text: "" };
+  if (o.verdict === "verified") return { good: true, title: "A fix that passed every check", text: "" };
   if (o.verdict === "unconfirmed") return { good: false, title: "A possible fix, not confirmed", text: "Goldseam proved the bug and found a change that passes its own checks, but a second attempt did not back it up." };
   if (o.verdict === "reproduced") return { good: false, title: "Bug proven, but not fixed", text: "Goldseam wrote a test that shows the bug. None of its fixes passed the checks, so it offers none." };
   return { good: false, title: "It could not show the bug", text: "Goldseam could not write a test that fails because of this bug, so it did not try to fix it. That does not mean the bug is not real." };
@@ -45,3 +45,9 @@ export function trouble(problem: string | null): string {
   if (problem === "lost") return "This repair ran out of time or lost its machine before it finished.";
   return "This repair stopped before it could finish. Usually that means the project could not be installed or its tests could not be run.";
 }
+
+/** Runs a person has read afterwards. Passing the checks is not the same as being right. */
+export const READ_BY_HAND: Record<string, string> = {
+  "fBfAKLS-Bk3N":
+    "We read this one by hand, and it should not be used as it is. It fixes the bug that was reported, but it also drops repeated separators when the separator is not None, which worked before. No test in the project covers that case.",
+};
