@@ -268,3 +268,21 @@ def test_a_check_lists_what_else_the_fix_changes(work):
     assert got.verdict == "holds"  # it informs the reader, and never alters the verdict
     assert got.tried and got.changed
     assert all(c["before"] != c["after"] for c in got.changes)
+
+
+def test_a_model_that_fails_after_one_good_test_leaves_a_doubt_not_an_error(work):
+    work.checkout = work.install = lambda: None
+    good = Script(("write_test", {"code": TEST}))
+    answers, good.review_done = good.chat, False
+
+    def chat(*args, **kwargs):
+        if good.review_done and not good.calls:
+            raise LLMError("HTTP 500")
+        good.review_done = not good.calls
+        return answers(*args, **kwargs)
+
+    good.chat = chat
+    result = check(ISSUE, {"fix": patch(work, GOOD)}, work, good, lambda _: None)
+    report = result["reports"]["fix"]
+    assert [e.verdict for e in result["exams"]] == ["proven", "error", "error"]
+    assert report.verdict == "unclear" and len(report.exams) == 1
