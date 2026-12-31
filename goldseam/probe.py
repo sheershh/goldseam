@@ -83,7 +83,7 @@ class Names:
         self.known, self.modules = {}, 0
 
     def of(self, value):
-        if isinstance(value, PLAIN) or getattr(value, "__dict__", None) or hasattr(value, "__len__"):
+        if isinstance(value, PLAIN) or not _empty(value):
             return None
         if len(sys.modules) != self.modules:
             self.modules = len(sys.modules)
@@ -94,6 +94,17 @@ class Names:
         found = self.known.get(id(value))
         # The object may have gone since, and its number may have been given to another one.
         return found if found and getattr(sys.modules.get(found[0]), found[1], None) is value else None
+
+
+def _empty(value):
+    """Whether an object has nothing in it and nowhere to keep anything: no attributes, and no built-in parent that could."""
+    parents = [c for c in type(value).__mro__ if c is not object]
+    written_in_python = all(c.__flags__ & 1 << 9 for c in parents)
+    return (
+        written_in_python
+        and not getattr(value, "__dict__", None)
+        and not any(c.__dict__.get("__slots__") for c in parents)
+    )
 
 
 NAMES = Names()
