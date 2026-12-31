@@ -76,13 +76,14 @@ class Names:
     """Objects that a module keeps under a name, such as a marker for "no value".
 
     A library recognises those by identity, so they are saved by name. A copy would not be recognised.
+    An object that holds something is still copied, so that one call cannot affect the next through it.
     """
 
     def __init__(self):
         self.known, self.modules = {}, 0
 
     def of(self, value):
-        if isinstance(value, PLAIN):
+        if isinstance(value, PLAIN) or getattr(value, "__dict__", None) or hasattr(value, "__len__"):
             return None
         if len(sys.modules) != self.modules:
             self.modules = len(sys.modules)
