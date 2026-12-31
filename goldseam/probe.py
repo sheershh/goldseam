@@ -110,7 +110,7 @@ def _is_test(module):
 def _empty(value):
     """Whether an object has nothing in it and nowhere to keep anything: no attributes, and no built-in parent that could."""
     parents = [c for c in type(value).__mro__ if c is not object]
-    written_in_python = all(c.__flags__ & 1 << 9 for c in parents)
+    written_in_python = not any(c.__flags__ & 1 << 8 for c in parents)  # built-in types are marked as unchangeable
     return (
         written_in_python
         and not getattr(value, "__dict__", None)
