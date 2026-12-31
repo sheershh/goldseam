@@ -1,0 +1,70 @@
+import pickle
+import random
+
+from goldseam import probe
+from goldseam.neighbours import Neighbours, changed_lines
+
+
+def patch(work, old, new):
+    work.edit("tiny.py", old, new)
+    made = work.diff()
+    work.reset()
+    return made
+
+
+def test_a_careful_fix_changes_nothing_that_worked_before(work):
+    good = patch(work, "        return None", "        return default")
+    found = Neighbours(work, good, []).compare(good)
+    assert found.tried > 5
+    assert found.changes == []
+
+
+def test_a_fix_that_breaks_a_neighbouring_call_is_caught(work):
+    # The suite only calls last([1, 2]), so it cannot notice.
+    bad = patch(work, "    if items:\n        return items[-1]", "    if items:\n        return items[1]")
+    found = Neighbours(work, bad, []).compare(bad)
+    assert found.changes
+    one = found.changes[0]
+    assert one.call.startswith("last(") and one.before != one.after
+
+
+def test_calls_come_from_the_given_test_too(work):
+    good = patch(work, "        return None", "        return default")
+    near = Neighbours(work, good, ["from tiny import last\n\n\ndef test_it():\n    assert last([], 5) == 5\n"])
+    calls = {row[0]: row for row in near.before}
+    assert calls["last([], 5)"][1:3] == ["value", "None"]
+
+
+def test_a_call_that_cannot_be_recorded_is_admitted(work):
+    fix = patch(work, "return items[0]", "return next(iter(items))")
+    near = Neighbours(work, fix, [])
+    near.stable = []
+    assert near.compare(fix).note
+
+
+def test_changed_lines_ignores_tests_and_follows_the_old_numbering():
+    diff = (
+        "diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -3,4 +3,5 @@ def f():\n one\n-two\n+2\n+2b\n three\n+four\n five\n"
+        "diff --git a/tests/test_a.py b/tests/test_a.py\n--- a/tests/test_a.py\n+++ b/tests/test_a.py\n"
+        "@@ -1 +1 @@\n-x\n+y\n"
+    )
+    assert changed_lines(diff) == {"a.py": [4, 5]}
+
+
+def test_a_changed_constant_points_at_the_functions_that_read_it():
+    source = "WORD = 'a'\nBOTH = WORD + 'b'\n\n\ndef f():\n    return BOTH\n\n\n@staticmethod\ndef g():\n    return 1\n"
+    assert probe.targets(source, [1]) == [5]
+    assert probe.targets(source, [11]) == [9]
+
+
+def test_variations_are_the_same_every_time():
+    call = {"module": "m", "name": "f", "args": [["src", ["a", "", "b"]], ["n", 1]], "more": [], "named": {}}
+    calls = {("m", "f"): {pickle.dumps(call): None}}
+    assert probe.vary(calls) == probe.vary(calls)
+    assert len(probe.vary(calls)) > 50
+
+
+def test_nearby_keeps_the_type():
+    rng = random.Random(1)
+    for value in (True, 3, 1.5, "abc", b"ab", [1, 2], (1, "x"), {"a": 1}):
+        assert all(type(probe.nearby(value, rng)) is type(value) for _ in range(30))

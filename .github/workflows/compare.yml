@@ -1,0 +1,30 @@
+# Measures how well comparing old and new behaviour separates right fixes from wrong ones. No model is used.
+name: compare
+on:
+  workflow_dispatch:
+  push:
+    branches: [neighbours]
+    paths: [goldseam/probe.py, goldseam/neighbours.py, bench/compare.py]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [boltons-942, cachetools-440, dateutil-1157, humanize-333, inflect-242, more-itertools-1308, more-itertools-1358, more-itertools-1374, parse-274, prettytable-474, python-dotenv-699, soupsieve-314, soupsieve-338, tomlkit-727, tomlkit-743, werkzeug-3356]
+    env:
+      CASE: ${{ matrix.case }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: docker pull -q ghcr.io/astral-sh/uv:python3.13-bookworm
+      - run: uv run python bench/compare.py "$CASE" out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compare-${{ matrix.case }}
+          path: out/
+          retention-days: 30

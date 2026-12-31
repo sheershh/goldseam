@@ -1,0 +1,69 @@
+{
+ "issue": {
+  "repo": "mahmoud/boltons",
+  "number": 942,
+  "title": "`split_iter(..., sep=None, maxsplit=k)` emits `None` separators as data elements after `maxsplit` is reached",
+  "body": "### Summary\n\nWhen `split_iter(src, sep=None, maxsplit=...)` reaches `maxsplit` splits, subsequent `None` separators in `src` are appended verbatim to the final group instead of being skipped/grouped like `str.split(None, maxsplit)`. As a result, a separator appears in the output (including trailing `[None]` groups), contradicting the `split_iter` docstring:\n\n> `split_iter()` yields lists of non-separator values. A separator will never appear in the output.\n>\n> Note that `split_iter` is based on `str.split`, so if `sep` is `None`, `split()` **groups** separators.\n\n### Steps to Reproduce\n\n```python\nfrom boltons.iterutils import split_iter\n\n# Minimal 1-separator case with trailing None values\nprint(\"1-liner a.. maxsplit=1 :\", list(split_iter([\"a\", None, None], sep=None, maxsplit=1)))\nprint(\"str.split a.. maxsplit=1 :\", \"a  \".split(None, 1))\n\n# Multiple separators with leading/trailing None values\nsrc = [None, \"a\", None, \"b\", None, None]\nprint(\"split_iter maxsplit=2    :\", list(split_iter(src, sep=None, maxsplit=2)))\nprint(\"split_iter maxsplit=15   :\", list(split_iter(src, sep=None, maxsplit=15)))\nprint(\"str.split  maxsplit=2    :\", \" a b  \".split(None, 2))\n```\n\nObserved output:\n\n```text\n1-liner a.. maxsplit=1 : [['a'], [None]]\nstr.split a.. maxsplit=1 : ['a']\nsplit_iter maxsplit=2    : [['a'], ['b'], [None]]\nsplit_iter maxsplit=15   : [['a'], ['b']]\nstr.split  maxsplit=2    : ['a', 'b']\n```\n\n### Expected Behavior\n\nMatching both the docstring promise (*\"A separator will never appear in the output\"*) and `str.split(None, maxsplit)`:\n\n- Leading/trailing runs of `None` when `sep is None` should not produce `[None]` groups after `maxsplit` splits are consumed (`list(split_iter([\"a\", None, None], sep=None, maxsplit=1)) == [['a']]` and `list(split_iter([None, \"a\", None, \"b\", None, None], sep=None, maxsplit=2)) == [['a'], ['b']]`).\n- For inputs with unsplit trailing separators and non-`None` elements remaining (e.g., `[\"a\", None, \"b\", None, \"c\"]`, `maxsplit=1`), note that `sep is not None` yields `[['a'], ['b', None, 'c']]` because splitting stops after `maxsplit`; however, when `sep is None` and no non-`None` items follow (trailing separators only), `\"a b  \".split(None, 2)` yields `['a', 'b']`, not `['a', 'b', ' ']`.\n\n### Root Cause\n\nIn `boltons/iterutils.py` (`split_iter`, lines 176–190):\n\n```python\n    for s in src:\n        if maxsplit is not None and split_count >= maxsplit:\n            def sep_func(x): return False\n        if sep_func(s):\n            if sep is None and not cur_group:\n                continue\n            split_count += 1\n            yield cur_group\n            cur_group = []\n        else:\n            cur_group.append(s)\n\n    if cur_group or sep is not None:\n        yield cur_group\n```\n\nOnce `split_count >= maxsplit`, overwriting `sep_func` to `lambda x: False` treats subsequent grouped `None` separators as data items in `cur_group`. When `sep is None` and all remaining items are `None` (no trailing non-separator items), that `None` still gets appended to `cur_group` and emitted at EOF.\n\n### Environment\n\n- Python: 3.13.5 (win32)\n- boltons: `26.2.1dev` (`master` @ `d31d821`)\n",
+  "url": "https://github.com/mahmoud/boltons/issues/942",
+  "base": "d31d821d56c8f7756af9c30a864077f2e5855321",
+  "state": "open"
+ },
+ "model": "openai/gpt-oss-120b",
+ "usage": {
+  "openai/gpt-oss-120b": {
+   "tokens_in": 36590,
+   "tokens_out": 3248,
+   "tokens_cached": 16896,
+   "calls": 10,
+   "waited": 196.6,
+   "thinking": 6.9
+  },
+  "openai/gpt-oss-20b": {
+   "tokens_in": 22536,
+   "tokens_out": 3789,
+   "tokens_cached": 11264,
+   "calls": 6,
+   "waited": 156.1,
+   "thinking": 5.9
+  }
+ },
+ "outcome": {
+  "verdict": "verified",
+  "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+  "patch": "diff --git a/boltons/iterutils.py b/boltons/iterutils.py\nindex f63cda5..fc1d9ae 100644\n--- a/boltons/iterutils.py\n+++ b/boltons/iterutils.py\n@@ -173,9 +173,21 @@ def split_iter(src, sep=None, maxsplit=None):\n \n     cur_group = []\n     split_count = 0\n+    # After reaching maxsplit, treat all following elements as part of a single group.\n+    # Skip leading separators after maxsplit, then include all remaining items.\n+    started_after_split = False\n     for s in src:\n         if maxsplit is not None and split_count >= maxsplit:\n-            def sep_func(x): return False\n+            if not started_after_split:\n+                if sep_func(s):\n+                    # Skip leading separators after maxsplit\n+                    continue\n+                else:\n+                    started_after_split = True\n+                    cur_group.append(s)\n+            else:\n+                cur_group.append(s)\n+            continue\n         if sep_func(s):\n             if sep is None and not cur_group:\n                 # If sep is none, str.split() \"groups\" separators\n",
+  "test": "def test_split_iter_maxsplit_separators():\n    from boltons.iterutils import split_iter\n    assert list(split_iter([\"a\", None, None], sep=None, maxsplit=1)) == [[\"a\"]]\n",
+  "summary": "The bug occurred because after the requested number of splits was performed, the loop kept applying the regular separator test, so any subsequent separator values (including `None` when `sep=None`) were yielded as their own group elements instead of being ignored. The patch adds logic that, once `maxsplit` has been reached, skips any leading separators and then treats every following element as part of a single remaining group, preventing those separators from being emitted as separate items. This ensures the iterator’s output matches the behavior of `str.split` with a `maxsplit` limit.",
+  "winner": 2,
+  "attempts": [
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/boltons/iterutils.py b/boltons/iterutils.py\nindex f63cda5..386bbc2 100644\n--- a/boltons/iterutils.py\n+++ b/boltons/iterutils.py\n@@ -174,12 +174,21 @@ def split_iter(src, sep=None, maxsplit=None):\n     cur_group = []\n     split_count = 0\n     for s in src:\n+        # If maxsplit reached, stop splitting\n         if maxsplit is not None and split_count >= maxsplit:\n-            def sep_func(x): return False\n+            # After maxsplit, treat remaining items as data.\n+            # For sep=None we need to skip further None separators (grouping behavior).\n+            if sep is None:\n+                if s is None:\n+                    continue\n+                cur_group.append(s)\n+                continue\n+            else:\n+                cur_group.append(s)\n+                continue\n         if sep_func(s):\n             if sep is None and not cur_group:\n                 # If sep is none, str.split() \"groups\" separators\n-                # check the str.split() docs for more info\n                 continue\n             split_count += 1\n             yield cur_group\n",
+    "test": "import pytest\nfrom boltons.iterutils import split_iter\n\ndef test_split_iter_none_maxsplit_trailing_none_removed():\n    # When maxsplit is reached, trailing None separators should be ignored, not emitted as a group\n    result = list(split_iter(['a', None, None], sep=None, maxsplit=1))\n    assert result == [['a']]\n\ndef test_split_iter_none_multiple_trailing_none_and_leading_none():\n    src = [None, 'a', None, 'b', None, None]\n    result = list(split_iter(src, sep=None, maxsplit=2))\n    assert result == [['a'], ['b']]\n",
+    "evidence": "AssertionError: assert [['a'], [None]] == [['a']]\n  \n  Left contains one more item: [None]\n  Use -v to get more diff\ntest_goldseam_repro.py:7: in test_split_iter_none_maxsplit_trailing_none_removed\n    assert result == [['a']]\nE   AssertionError: assert [['a'], [None]] == [['a']]\nE     \nE     Left contains one more item: [None]\nE     Use -v to get more diff",
+    "steps": 9,
+    "seconds": 209.3,
+    "n": 1,
+    "model": "openai/gpt-oss-120b",
+    "judge": null
+   },
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/boltons/iterutils.py b/boltons/iterutils.py\nindex f63cda5..fc1d9ae 100644\n--- a/boltons/iterutils.py\n+++ b/boltons/iterutils.py\n@@ -173,9 +173,21 @@ def split_iter(src, sep=None, maxsplit=None):\n \n     cur_group = []\n     split_count = 0\n+    # After reaching maxsplit, treat all following elements as part of a single group.\n+    # Skip leading separators after maxsplit, then include all remaining items.\n+    started_after_split = False\n     for s in src:\n         if maxsplit is not None and split_count >= maxsplit:\n-            def sep_func(x): return False\n+            if not started_after_split:\n+                if sep_func(s):\n+                    # Skip leading separators after maxsplit\n+                    continue\n+                else:\n+                    started_after_split = True\n+                    cur_group.append(s)\n+            else:\n+                cur_group.append(s)\n+            continue\n         if sep_func(s):\n             if sep is None and not cur_group:\n                 # If sep is none, str.split() \"groups\" separators\n",
+    "test": "def test_split_iter_maxsplit_separators():\n    from boltons.iterutils import split_iter\n    assert list(split_iter([\"a\", None, None], sep=None, maxsplit=1)) == [[\"a\"]]\n",
+    "evidence": "AssertionError: assert [['a'], [None]] == [['a']]\n  \n  Left contains one more item: [None]\n  Use -v to get more diff\ntest_goldseam_repro.py:3: in test_split_iter_maxsplit_separators\n    assert list(split_iter([\"a\", None, None], sep=None, maxsplit=1)) == [[\"a\"]]\nE   AssertionError: assert [['a'], [None]] == [['a']]\nE     \nE     Left contains one more item: [None]\nE     Use -v to get more diff",
+    "steps": 6,
+    "seconds": 168.9,
+    "n": 2,
+    "model": "openai/gpt-oss-20b",
+    "judge": null
+   }
+  ],
+  "steps": 15,
+  "seconds": 390.4,
+  "tokens_in": 59126,
+  "tokens_out": 7037,
+  "baseline_passed": 621
+ }
+}

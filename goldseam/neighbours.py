@@ -1,0 +1,121 @@
+"""What else did the fix change?
+
+The project's tests only cover what somebody thought to test. This makes the calls they make,
+and hundreds of close variations, against the code before and after the fix, and lists every
+call that used to work and now gives something else. No model takes part.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import workspace
+from .sandbox import write_file
+from .workspace import Workspace, is_test_path
+
+PROBE = Path(__file__).with_name("probe.py")
+HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@")
+
+
+@dataclass
+class Change:
+    call: str
+    before: str
+    after: str
+
+
+@dataclass
+class Comparison:
+    tried: int = 0  # calls that worked before the fix, and gave the same answer twice
+    changes: list[Change] = field(default_factory=list)
+    note: str = ""
+
+
+def changed_lines(patch: str) -> dict[str, list[int]]:
+    """Lines of the original source files that a patch removes, or adds something after."""
+    found: dict[str, set[int]] = {}
+    path, at = "", 0
+    for line in patch.splitlines():
+        if line.startswith("--- "):
+            path, at = line[4:].split("\t")[0].removeprefix("a/"), 0
+        elif match := HUNK.match(line):
+            at = int(match[1])
+        elif at and line.startswith("-"):
+            found.setdefault(path, set()).add(at)
+            at += 1
+        elif at and line.startswith("+"):
+            if not line.startswith("+++ "):
+                found.setdefault(path, set()).add(max(1, at - 1))
+        elif at and not line.startswith("\\"):
+            at += 1
+    return {p: sorted(n) for p, n in found.items() if p.endswith(".py") and not is_test_path(p)}
+
+
+class Neighbours:
+    """Records calls on the original code once, then makes them against any version of it."""
+
+    def __init__(self, work: Workspace, patch: str, tests: list[str]) -> None:
+        self.work, self.dir = work, f"{workspace.AUX}/probe"
+        work.box.sh(f"rm -rf {self.dir} && mkdir -p {self.dir}")
+        write_file(work.box, f"{self.dir}/probe.py", PROBE.read_text())
+        write_file(work.box, f"{self.dir}/changed.json", json.dumps(changed_lines(patch)))
+        work.reset()
+        self._record(workspace.REPO, "-q -p no:cacheprovider --continue-on-collection-errors")
+        for n, test in enumerate(tests):
+            path = f"{self.dir}/test_seed_{n}.py"
+            write_file(work.box, path, test)
+            self._record(self.dir, f"{path} -q -c /dev/null --rootdir={self.dir} -p no:cacheprovider")
+        self.before = self.observe()
+        again = self.observe()
+        self.stable = [
+            i for i, (a, b) in enumerate(zip(self.before, again, strict=False)) if a == b and a[1] == "value"
+        ]
+
+    def _record(self, folder: str, args: str) -> None:
+        self.log = self.work.box.sh(
+            f"cd {folder} && {workspace.PY} {self.dir}/probe.py record {workspace.REPO} {self.dir}/changed.json "
+            f"{self.dir}/calls.pkl {args}",
+            240,
+        ).out[-600:]
+
+    def observe(self) -> list[list]:
+        """What every call does on the code as it stands."""
+        out = f"{self.dir}/seen.json"
+        res = self.work.box.sh(
+            f"rm -f {out}; cd {self.dir} && ulimit -v 3000000 2>/dev/null; {workspace.PY} {self.dir}/probe.py replay "
+            f"{self.dir}/calls.pkl {out} >/dev/null 2>{self.dir}/err; cat {out}",
+            100,
+        )
+        try:
+            return json.loads(res.out)
+        except ValueError:
+            return []
+
+    def compare(self, patch: str) -> Comparison:
+        self.work.reset()
+        self.work.apply(patch)
+        after = self.observe()
+        self.work.reset()
+        if not self.stable:
+            return Comparison(note="No call to the changed code could be repeated.")
+        both = [i for i in self.stable if i < len(after) and after[i][1] != "slow"]
+        found = [
+            Change(self.before[i][0], _say(self.before[i]), _say(after[i]))
+            for i in both
+            if differs(self.before[i], after[i])
+        ]
+        return Comparison(len(both), found)
+
+
+def differs(a: list, b: list) -> bool:
+    return a[1:] != b[1:]
+
+
+def _say(seen: list) -> str:
+    _, kind, text, changed = seen
+    if kind == "error":
+        return f"raises {text}"
+    return text if text != "None" or not changed else f"leaves {'; '.join(changed)}"
