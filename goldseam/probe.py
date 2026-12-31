@@ -1,7 +1,8 @@
 """Runs inside the sandbox: watches how the changed code is called, then calls it again.
 
-`record` runs the tests and keeps the arguments of calls that reach a changed function. `prepare` adds the variations, and `replay` makes the calls against whatever code is checked out and
-writes down what happened. This file is copied into the sandbox, so it uses only the standard library.
+`record` runs the tests and keeps the arguments of calls that reach a changed function. `prepare` adds
+small variations of them. `replay` makes all of those calls against whatever code is checked out and writes
+down what happened. This file is copied into the sandbox, so it uses only the standard library.
 """
 
 import ast
