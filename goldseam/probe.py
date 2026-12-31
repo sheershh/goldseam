@@ -89,11 +89,22 @@ class Names:
             self.modules = len(sys.modules)
             for module, at in list(sys.modules.items()):
                 for name, held in list(getattr(at, "__dict__", {}).items()):
-                    if not isinstance(held, PLAIN):
-                        self.known.setdefault(id(held), (module, name))
+                    if module == "__main__" or isinstance(held, PLAIN):
+                        continue
+                    # Prefer the module that made it over a test that only imported it.
+                    if (
+                        id(held) not in self.known
+                        or type(held).__module__ == module
+                        or _is_test(self.known[id(held)][0])
+                    ):
+                        self.known[id(held)] = (module, name)
         found = self.known.get(id(value))
         # The object may have gone since, and its number may have been given to another one.
         return found if found and getattr(sys.modules.get(found[0]), found[1], None) is value else None
+
+
+def _is_test(module):
+    return any(part == "tests" or part.startswith(("test_", "conftest")) for part in module.split("."))
 
 
 def _empty(value):

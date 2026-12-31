@@ -181,7 +181,10 @@ def test_a_marker_object_is_saved_by_name_so_the_library_still_recognises_it(mon
 
     module = types.ModuleType("markers")
     module.missing, module.is_missing = Missing(), lambda value: value is module.missing
+    # A test that imported the marker is registered first.
+    monkeypatch.setitem(sys.modules, "test_markers", types.SimpleNamespace(missing=module.missing))
     monkeypatch.setitem(sys.modules, "markers", module)
+    assert probe.Names().of(module.missing) == ("markers", "missing")
     call = {"module": "markers", "name": "is_missing", "args": [["value", module.missing]], "more": [], "named": {}}
     assert probe.load(probe.dump(call))["args"][0][1] is module.missing
     assert probe.attempt(probe.dump(call))[1:3] == ["value", "True"]
