@@ -53,9 +53,11 @@ def measure(work: Workspace, fixes: list[dict], theirs: str) -> dict:
     for (x, a), (y, b) in combinations(zip([f["n"] for f in fixes], seen, strict=False), 2):
         split = disagreements(before, a, b)
         rows = {"call": before, "before": before, f"fix {x}": a, f"fix {y}": b} | ({"theirs": truth} if truth else {})
+        failed = [i for i, p in enumerate(before) if p[1] != "value" and differs(a[i], b[i])]
         out[f"pair {x} {y}"] = {
             "only first": len(split["one"]), "only second": len(split["two"]), "differ": len(split["both"]),
-            "was failing": sum(p[1] != "value" and differs(q, r) for p, q, r in zip(before, a, b, strict=True)),
+            "was failing": len(failed), "both answer": sum(a[i][1] == b[i][1] == "value" for i in failed),
+            "failing examples": [example(rows, i) for i in sorted(failed, key=lambda i: len(before[i][0]))[:6]],
             "examples": [example(rows, i) for part in split.values() for i in sorted(part, key=lambda i: len(before[i][0]))[:4]],
         }  # fmt: skip
     return out
