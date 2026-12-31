@@ -6,7 +6,7 @@ import { setEtch, setPose } from "@/lib/stage";
 import { Code, Diff } from "./Code";
 import Prose from "./Prose";
 
-const SHOWN = new Set(["issue", "files", "sealed", "baseline", "tool", "gate", "edit", "attempt", "cross", "verdict"]);
+const SHOWN = new Set(["issue", "files", "sealed", "baseline", "tool", "gate", "edit", "attempt", "cross", "alike", "verdict"]);
 
 function headline(e: RunEvent, run: Pick<Run, "verdict" | "judge">): string {
   const a = e.args ?? {};
@@ -19,6 +19,7 @@ function headline(e: RunEvent, run: Pick<Run, "verdict" | "judge">): string {
     case "edit": return `Edits ${e.path}`;
     case "attempt": return `Attempt ${e.n} starts`;
     case "cross": return `Repair ${e.patch} ${e.ok ? "passes" : "fails"} the test from attempt ${e.test}`;
+    case "alike": return !e.tried ? "Nearby calls could not be compared" : e.ok ? "Both repairs behave the same" : "The two repairs behave differently";
     case "verdict": return conclusion({ ...run, verdict: e.verdict! }).label;
     case "tool":
       if (e.tool === "search") return `Searches for ${short(a.query)}`;
@@ -41,6 +42,10 @@ function Detail({ e, result, body }: { e: RunEvent; result?: RunEvent; body: str
   if (e.kind === "baseline") return <p>These are the tests a repair is not allowed to break.</p>;
   if (e.kind === "attempt") return <p>{e.n === 1 ? "It starts from the issue and an untouched copy of the code." : "It starts over on an untouched copy, and is told nothing about the attempts before it."}</p>;
   if (e.kind === "cross") return <p>{e.ok ? "Two attempts that never saw each other agree on what fixed means here." : "The two attempts disagree about what the correct behaviour is, so neither can vouch for the other."}</p>;
+  if (e.kind === "alike") return e.ok
+    ? <p>{e.tried ? `Both were tried on ${e.tried.toLocaleString("en")} calls that worked before, most of them small variations on the project's tests.` : "The changed code is not called in a way that can be repeated, so this check was skipped."}</p>
+    : <><p>The two repairs do not treat these calls the same, so at least one of them is wrong. A repair that changes a working call which the other leaves alone loses its say.</p>
+      <Code text={(e.examples ?? []).map((x) => `${x.call}\n  before    ${x.before}\n  repair ${e.one}  ${x.one}\n  repair ${e.two}  ${x.two}`).join("\n\n")} max={40} /></>;
   if (e.kind === "edit") return <Diff text={e.diff ?? ""} />;
   if (e.kind === "gate") return <><p>{e.reason}</p>{e.detail && !(e.ok && e.gate === "repair") && <Code text={e.detail} max={30} />}</>;
   if (e.kind === "verdict") return <><p>{e.reason}</p>{e.summary && <Prose text={e.summary} />}</>;

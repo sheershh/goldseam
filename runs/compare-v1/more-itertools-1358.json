@@ -1,0 +1,132 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 14.0,
+  "log": "error_and_does_not_consume\n3 failed in 0.03s\n\nwatched 1 functions, kept 8 calls, missed 0\n",
+  "calls": 2000,
+  "worked": 1699,
+  "fix 1": {
+   "right": false,
+   "verdict": "verified",
+   "changed": 367,
+   "side": 0,
+   "other": 0
+  },
+  "fix 2": {
+   "right": false,
+   "verdict": "verified",
+   "changed": 367,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ },
+ "groq-v1": {
+  "seconds": 14.1,
+  "log": "peat_value_error - Fail...\n2 failed in 0.03s\n\nwatched 1 functions, kept 7 calls, missed 0\n",
+  "calls": 2000,
+  "worked": 1760,
+  "fix 1": {
+   "right": false,
+   "verdict": "verified",
+   "changed": 435,
+   "side": 0,
+   "other": 0
+  },
+  "fix 2": {
+   "right": false,
+   "verdict": "verified",
+   "changed": 435,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 198,
+   "both answer": 0,
+   "failing examples": [
+    {
+     "call": "random_product([], repeat='a')",
+     "before": "raises TypeError",
+     "fix 1": "raises TypeError",
+     "fix 2": "raises ValueError",
+     "theirs": "raises TypeError"
+    },
+    {
+     "call": "random_product([1], repeat='')",
+     "before": "raises TypeError",
+     "fix 1": "raises TypeError",
+     "fix 2": "raises ValueError",
+     "theirs": "raises TypeError"
+    },
+    {
+     "call": "random_product([2], repeat='a')",
+     "before": "raises TypeError",
+     "fix 1": "raises TypeError",
+     "fix 2": "raises ValueError",
+     "theirs": "raises TypeError"
+    },
+    {
+     "call": "random_product([1], repeat='a')",
+     "before": "raises TypeError",
+     "fix 1": "raises TypeError",
+     "fix 2": "raises ValueError",
+     "theirs": "raises TypeError"
+    },
+    {
+     "call": "random_product([1], repeat='aa')",
+     "before": "raises TypeError",
+     "fix 1": "raises TypeError",
+     "fix 2": "raises ValueError",
+     "theirs": "raises TypeError"
+    },
+    {
+     "call": "random_product([1, 1], repeat='')",
+     "before": "raises TypeError",
+     "fix 1": "raises TypeError",
+     "fix 2": "raises ValueError",
+     "theirs": "raises TypeError"
+    }
+   ],
+   "examples": []
+  }
+ },
+ "groq-v2": {
+  "seconds": 14.2,
+  "log": "error_and_does_not_consume\n3 failed in 0.03s\n\nwatched 1 functions, kept 7 calls, missed 0\n",
+  "calls": 2000,
+  "worked": 1742,
+  "fix 1": {
+   "right": false,
+   "verdict": "verified",
+   "changed": 422,
+   "side": 0,
+   "other": 0
+  },
+  "fix 2": {
+   "right": false,
+   "verdict": "verified",
+   "changed": 422,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ }
+}

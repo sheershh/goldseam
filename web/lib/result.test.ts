@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { answer, phaseOf, proof, type Outcome } from "./result";
+import { answer, beside, phaseOf, proof, type Outcome } from "./result";
 import type { RunEvent } from "./run";
 
 const e = (kind: string, over: Partial<RunEvent> = {}): RunEvent => ({ t: 0, kind, ...over });
@@ -22,4 +22,10 @@ test("a separate attempt is only mentioned when it agreed with this repair", () 
   expect(proof(out(), [e("cross", { patch: 1, test: 2, ok: true }), e("cross", { patch: 2, test: 1, ok: false })])).toHaveLength(2);
   expect(proof(out({ patch: "" }), [])).toEqual([]);
   expect(proof(out({ baseline_passed: 0 }), [])[1]).toContain("no tests");
+});
+test("side effects are reported, and never claimed to be absent when they were not checked", () => {
+  expect(beside(out())).toBeNull();
+  expect(beside(out({ tried: 0 }))).toContain("not checked");
+  expect(beside(out({ tried: 1200, changed: 0 }))).toContain("same answer");
+  expect(beside(out({ tried: 1200, changed: 14 }))).toContain("14 now give something else");
 });

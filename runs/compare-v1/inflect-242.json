@@ -1,0 +1,60 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 17.7,
+  "log": "0000000000000]\n2 failed, 1 passed in 0.81s\n\nwatched 1 functions, kept 380 calls, missed 0\n",
+  "calls": 2000,
+  "worked": 1808,
+  "fix 1": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ },
+ "groq-v2": {
+  "seconds": 17.4,
+  "log": "0000000000000]\n2 failed, 1 passed in 0.80s\n\nwatched 1 functions, kept 380 calls, missed 0\n",
+  "calls": 2000,
+  "worked": 1808,
+  "fix 1": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ }
+}

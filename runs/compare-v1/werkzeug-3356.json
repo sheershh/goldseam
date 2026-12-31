@@ -1,0 +1,13 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 12.5,
+  "log": "d_bytes - UnicodeDecod...\n1 failed in 0.09s\n\nwatched 1 functions, kept 15 calls, missed 1\n",
+  "calls": 0,
+  "worked": 0,
+  "fix 1": {
+   "right": false,
+   "verdict": "verified",
+   "changed": 0
+  }
+ }
+}

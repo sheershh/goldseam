@@ -1,0 +1,60 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 25.6,
+  "log": "_cache - TypeError: s...\n1 failed in 0.07s\n\nwatched 1 functions, kept 315 calls, missed 0\n",
+  "calls": 759,
+  "worked": 354,
+  "fix 1": {
+   "right": false,
+   "verdict": "error",
+   "changed": 106,
+   "side": 0,
+   "other": 106
+  },
+  "fix 3": {
+   "right": false,
+   "verdict": "reproduced",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 3": {
+   "only first": 106,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": [
+    {
+     "call": "SequenceView(('a', 'b', 'c', 'd', 'e', 'f')).__getitem__(slice(-7, 0, 5))",
+     "before": "()",
+     "fix 1": "[]",
+     "fix 3": "()",
+     "theirs": "raises AttributeError"
+    },
+    {
+     "call": "SequenceView(('a', 'b', 'c', 'd', 'e', 'f')).__getitem__(slice(-7, 1, 4))",
+     "before": "('a',)",
+     "fix 1": "['a']",
+     "fix 3": "('a',)",
+     "theirs": "raises AttributeError"
+    },
+    {
+     "call": "SequenceView(('a', 'b', 'c', 'd', 'e', 'f')).__getitem__(slice(-7, 2, 3))",
+     "before": "('a',)",
+     "fix 1": "['a']",
+     "fix 3": "('a',)",
+     "theirs": "raises AttributeError"
+    },
+    {
+     "call": "SequenceView(('a', 'b', 'c', 'd', 'e', 'f')).__getitem__(slice(-7, 3, 2))",
+     "before": "('a', 'c')",
+     "fix 1": "['a', 'c']",
+     "fix 3": "('a', 'c')",
+     "theirs": "raises AttributeError"
+    }
+   ]
+  }
+ }
+}

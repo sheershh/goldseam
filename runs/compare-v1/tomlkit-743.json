@@ -1,0 +1,31 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 12.1,
+  "log": "hitespace - Failed: D...\n1 failed in 0.03s\n\nwatched 2 functions, kept 350 calls, missed 0\n",
+  "calls": 2000,
+  "worked": 402,
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "fix 3": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0,
+   "side": 0,
+   "other": 0
+  },
+  "pair 2 3": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ }
+}

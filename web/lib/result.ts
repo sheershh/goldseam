@@ -1,6 +1,10 @@
 import type { RunEvent, Verdict } from "./run";
 
-export type Outcome = { verdict: Verdict; reason: string; patch: string; test: string; summary: string; winner: number; baseline_passed: number };
+export type Outcome = { verdict: Verdict; reason: string; patch: string; test: string; summary: string; winner: number; baseline_passed: number;
+  /** Calls that worked before the repair and were made again with it. Older runs did not have this check. */
+  tried?: number; changed?: number; changes?: Change[];
+};
+export type Change = { call: string; before: string; after: string };
 export type LiveRun = {
   issue: { repo: string; number: number; title: string; body: string; url: string; base: string };
   status: "running" | "done" | "failed"; problem: string | null; seconds: number;
@@ -38,6 +42,15 @@ export function proof(o: Outcome, events: RunEvent[]): string[] {
     ...(o.baseline_passed ? [`All ${o.baseline_passed.toLocaleString("en")} of the project's tests that passed before still pass.`] : ["The project had no tests we could run, so nothing guards against side effects."]),
     ...(crossed ? ["It also passes a test written by a separate attempt that never saw it."] : []),
   ];
+}
+
+/** What the repair does to nearby calls that used to work, or null for runs made before this was checked. */
+export function beside(o: Outcome): string | null {
+  if (!o.patch || o.tried === undefined) return null;
+  if (!o.tried) return "Calls to the changed code could not be repeated here, so side effects were not checked.";
+  const made = o.tried.toLocaleString("en"), changed = o.changed ?? 0;
+  if (!changed) return `We made ${made} calls that worked before the change, most of them small variations on the project's own tests. All of them still give the same answer.`;
+  return `We made ${made} calls that worked before the change. ${changed.toLocaleString("en")} now ${changed === 1 ? "gives" : "give"} something else. Some of that may be the bug being fixed, so check that these are what you want:`;
 }
 
 export function trouble(problem: string | null): string {

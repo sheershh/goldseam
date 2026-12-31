@@ -95,3 +95,38 @@ def test_two_models_take_turns(work):
     out = solve(ISSUE, work, one, lambda _: None, Limits(), 3, two)
     assert out.verdict == "verified"
     assert [a.model for a in out.attempts] == ["big", "small"]
+
+
+# Fixes the report, and also turns every other falsy last item into the default, which the suite never tries.
+GREEDY = {
+    "path": "tiny.py",
+    "old": "    if items:\n        return items[-1]\n    else:\n        return None",
+    "new": "    if items and items[-1]:\n        return items[-1]\n    else:\n        return default",
+}
+
+
+def test_a_fix_that_breaks_a_neighbouring_call_loses_to_one_that_does_not(work):
+    out, events, _ = run(work, *attempt(TEST, GREEDY), *attempt(TEST, EDIT), tries=3)
+    assert crosses(events) == [(2, 1, True), (1, 2, True)]
+    alike = next(e for e in events if e["kind"] == "alike")
+    assert alike["only_one"] and not alike["only_two"]
+    assert out.verdict == "verified" and out.winner == 2
+    assert out.tried and all(c["call"].startswith("last([], ") for c in out.changes)
+
+
+def test_two_fixes_that_each_break_something_confirm_nothing(work):
+    other = GREEDY | {
+        "new": "    if items:\n        return items[1] if len(items) > 1 else items[0]\n    else:\n        return default"
+    }
+    out, _, _ = run(work, *attempt(TEST, GREEDY), *attempt(TEST, other), tries=2)
+    assert out.verdict == "unconfirmed"
+    assert "nearby calls" in out.reason
+
+
+def test_a_project_whose_calls_cannot_be_repeated_is_judged_as_before(work, monkeypatch):
+    def fail(*_):
+        raise RuntimeError("no room")
+
+    monkeypatch.setattr("goldseam.jury.Neighbours", fail)
+    out, _, _ = run(work, *attempt(TEST, EDIT), *attempt(TEST, EDIT), tries=3)
+    assert out.verdict == "verified" and out.tried == 0

@@ -12,8 +12,9 @@ The site draws each run as a broken bowl. Shards are source files, the gold is t
 2. **Prove the bug.** The model writes a test. It has to fail twice on the original code, because of the bug and not because the test itself is broken. No source file can be edited before this.
 3. **Repair.** The model edits the source. The new test must pass, and so must every test that passed before.
 4. **Start over.** A second attempt begins from a clean copy and is told nothing about the first. A fix counts as verified only if it also passes a test written by another attempt. If two attempts disagree, a third one runs.
+5. **Look for side effects.** Goldseam records how the project's tests call the changed code and makes up to 2,000 close variations of those calls, before and after each fix. If a fix changes a call that used to work and the other attempt left it alone, that fix loses its say.
 
-The model proposes tests and edits. Whether they count is decided by ordinary code in [`workspace.py`](goldseam/workspace.py) and [`jury.py`](goldseam/jury.py).
+The model proposes tests and edits. Whether they count is decided by ordinary code in [`workspace.py`](goldseam/workspace.py), [`jury.py`](goldseam/jury.py) and [`neighbours.py`](goldseam/neighbours.py).
 
 ## Results
 
@@ -55,9 +56,26 @@ How to read these numbers:
 
 Every step of every run is in [`runs/`](runs), and the table above is generated from those files.
 
+### Looking for side effects
+
+The first bug sent through the website, [boltons #942](https://goldseam.vercel.app/live/fBfAKLS-Bk3N), passed every check and was still wrong. It broke a call that none of the project's 621 passing tests cover. Step 5 above was added because of it, after the benchmark was run, so the score of 8 does not include it.
+
+I measured it on pairs of recorded fixes that had both passed their own checks:
+
+| | Behave alike | Differ | Nothing to compare |
+|---|---|---|---|
+| Both fixes right | 7 | 0 | 5 |
+| At least one wrong | 4 | 3 | 0 |
+
+- It catches the boltons mistake and raised no false alarm, but it misses more wrong pairs than it finds. When two attempts make the same mistake they behave alike.
+- It cannot compare code whose calls cannot be repeated, such as a command that needs a file or a method that did not exist before.
+- The rule was shaped on these same cases, several of which are the same bug run twice, so expect less on new ones.
+
+It uses no model and took 4 to 29 seconds on most of these. The results are in `runs/compare-v1`, and `uv run python bench/compare_report.py runs/compare-v1` prints this table.
+
 ## Use it in the browser
 
-Open [goldseam.vercel.app](https://goldseam.vercel.app) and paste the link of an issue from a small public Python project. You can watch the repair happen, or close the tab and come back to the same address for the result. There is nothing to install.
+Open [goldseam.vercel.app](https://goldseam.vercel.app) and paste the link of an issue from a small public Python project. You can watch the repair happen, or close the tab and come back to the same address for the result. There is nothing to install. With no bug in mind, the button under the box suggests open ones, picked once a day by the plain rules in [`bench/find_bugs.py`](bench/find_bugs.py).
 
 It runs on free plans, so it takes one bug at a time and a few a day. Each run uses two sandboxes. One holds the keys and runs only Goldseam's own code. The project's code runs in the other, which has no keys, and loses its network before any test is run.
 

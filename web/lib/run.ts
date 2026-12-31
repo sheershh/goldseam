@@ -9,6 +9,9 @@ export type RunEvent = { t: number; kind: string } & Partial<{
   passed: number; failed: number; files: { path: string; lines: number }[]; verdict: Verdict; summary: string;
   /** Which attempt this belongs to, and in a cross-check whose repair met whose test. */
   n: number; patch: number; test: number; winner: number;
+  /** Two repairs compared on calls that worked before: how many were tried, and how many only one of them changed. */
+  one: number; two: number; tried: number; only_one: number; only_two: number; both: number;
+  examples: { call: string; before: string; one: string; two: string }[];
 }>;
 export type Judge = { solved: boolean; passed: number; needed: number; broke: number } | null;
 export type Summary = {

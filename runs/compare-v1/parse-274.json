@@ -1,0 +1,50 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 5.4,
+  "log": "TypeError: FixedTzOffse...\n1 failed in 0.03s\n\nwatched 0 functions, kept 0 calls, missed 0\n",
+  "calls": 0,
+  "worked": 0,
+  "fix 1": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "reproduced",
+   "changed": 0
+  },
+  "fix 3": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 0
+  },
+  "pair 1 2": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  },
+  "pair 1 3": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  },
+  "pair 2 3": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ }
+}

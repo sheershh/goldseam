@@ -1,0 +1,30 @@
+# Once a day, picks open bugs for the "Find me a bug" button and keeps them on a branch of their own.
+name: bugs
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: bugs
+jobs:
+  find:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run python bench/find_bugs.py /tmp/bugs.json
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Replace the list
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan bugs
+          git rm -rfq --cached .
+          cp /tmp/bugs.json bugs.json
+          git add -f bugs.json
+          git commit -qm "Open bugs, $(date -u +%F)"
+          git push -qf origin bugs

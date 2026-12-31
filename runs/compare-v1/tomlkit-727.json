@@ -1,0 +1,200 @@
+{
+ "gpt-oss-20b": {
+  "seconds": 11.9,
+  "log": " Failed: DID NOT RAIS...\n1 failed in 0.02s\n\nwatched 1 functions, kept 301 calls, missed 0\n",
+  "calls": 2000,
+  "worked": 507,
+  "fix 1": {
+   "right": false,
+   "verdict": "reproduced",
+   "changed": 31,
+   "side": 25,
+   "other": 0
+  },
+  "fix 2": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 6,
+   "side": 0,
+   "other": 0
+  },
+  "fix 3": {
+   "right": true,
+   "verdict": "verified",
+   "changed": 6,
+   "side": 0,
+   "other": 0
+  },
+  "pair 1 2": {
+   "only first": 25,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 13,
+   "both answer": 0,
+   "failing examples": [
+    {
+     "call": "parse('v = -inf  # n\\number\\n')",
+     "before": "raises UnexpectedCharError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "raises UnexpectedCharError",
+     "theirs": "raises UnexpectedCharError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4 = nan  # actual sNaN/qNaN encoding is implementation specific\\nsf5 = +nan # ssame as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0",
+     "before": "raises UnexpectedEofError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "raises UnexpectedEofError",
+     "theirs": "raises UnexpectedEofError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4 = nan  # actual sNaN/qNaN encoding is implementation specific\\nsf5 = +nan # same as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0o",
+     "before": "raises UnexpectedEofError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "raises UnexpectedEofError",
+     "theirs": "raises UnexpectedEofError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4 = nan  # actual sNaN/qNaN encoding is implementation specific\\nsf5 = +nan # ssame as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0",
+     "before": "raises UnexpectedCharError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "raises UnexpectedCharError",
+     "theirs": "raises UnexpectedCharError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime= 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4= nan   actual sNaN/qNaN encoding is iplementation specific\\nsf5 = +nan # same as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0o755 ",
+     "before": "raises UnexpectedCharError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "raises UnexpectedCharError",
+     "theirs": "raises UnexpectedCharError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime= 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4 = nan   actual sNaN/qNaN encoding is iplementation specific\\nsf5 = +nan # same as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0o755",
+     "before": "raises UnexpectedCharError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "raises UnexpectedCharError",
+     "theirs": "raises UnexpectedCharError"
+    }
+   ],
+   "examples": [
+    {
+     "call": "parse('v = -inf  # numbr\\n')",
+     "before": "{'v': -inf}",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "{'v': -inf}",
+     "theirs": "{'v': -inf}"
+    },
+    {
+     "call": "parse('v = -inf  # number\\n')",
+     "before": "{'v': -inf}",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "{'v': -inf}",
+     "theirs": "{'v': -inf}"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf ')",
+     "before": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infinity': inf, 'sf1': inf}",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infinity': inf, 'sf1': inf}",
+     "theirs": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infinity': inf, 'sf1': inf}"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infiniy = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negativ')",
+     "before": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infiniy': inf, 'sf1': inf, 'sf2': inf, 'sf3': -inf}",
+     "fix 1": "raises InvalidNumberError",
+     "fix 2": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infiniy': inf, 'sf1': inf, 'sf2': inf, 'sf3': -inf}",
+     "theirs": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infiniy': inf, 'sf1': inf, 'sf2': inf, 'sf3': -inf}"
+    }
+   ]
+  },
+  "pair 1 3": {
+   "only first": 25,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 13,
+   "both answer": 0,
+   "failing examples": [
+    {
+     "call": "parse('v = -inf  # n\\number\\n')",
+     "before": "raises UnexpectedCharError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "raises UnexpectedCharError",
+     "theirs": "raises UnexpectedCharError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4 = nan  # actual sNaN/qNaN encoding is implementation specific\\nsf5 = +nan # ssame as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0",
+     "before": "raises UnexpectedEofError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "raises UnexpectedEofError",
+     "theirs": "raises UnexpectedEofError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4 = nan  # actual sNaN/qNaN encoding is implementation specific\\nsf5 = +nan # same as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0o",
+     "before": "raises UnexpectedEofError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "raises UnexpectedEofError",
+     "theirs": "raises UnexpectedEofError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4 = nan  # actual sNaN/qNaN encoding is implementation specific\\nsf5 = +nan # ssame as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0",
+     "before": "raises UnexpectedCharError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "raises UnexpectedCharError",
+     "theirs": "raises UnexpectedCharError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime= 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4= nan   actual sNaN/qNaN encoding is iplementation specific\\nsf5 = +nan # same as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0o755 ",
+     "before": "raises UnexpectedCharError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "raises UnexpectedCharError",
+     "theirs": "raises UnexpectedCharError"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime= 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negative infinity\\n\\n# not a number\\nsf4 = nan   actual sNaN/qNaN encoding is iplementation specific\\nsf5 = +nan # same as `nan`\\nsf6 = -nan # valid, actual encoding is implementation specific\\n\\n# hexadecimal with prefix `0x`\\nhex1 = 0xDEADBEEF\\nhex2 = 0xdeadbeef\\nhex3 = 0xdead_beef\\n\\n# octal with prefix `0o`\\noct1 = 0o01234567\\noct2 = 0o755",
+     "before": "raises UnexpectedCharError",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "raises UnexpectedCharError",
+     "theirs": "raises UnexpectedCharError"
+    }
+   ],
+   "examples": [
+    {
+     "call": "parse('v = -inf  # numbr\\n')",
+     "before": "{'v': -inf}",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "{'v': -inf}",
+     "theirs": "{'v': -inf}"
+    },
+    {
+     "call": "parse('v = -inf  # number\\n')",
+     "before": "{'v': -inf}",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "{'v': -inf}",
+     "theirs": "{'v': -inf}"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infinity = +inf\\n# infinity\\nsf1 = inf ')",
+     "before": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infinity': inf, 'sf1': inf}",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infinity': inf, 'sf1': inf}",
+     "theirs": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infinity': inf, 'sf1': inf}"
+    },
+    {
+     "call": "loads('date = 1979-05-27\\ntime = 07:32:00\\n\\nplus-infiniy = +inf\\n# infinity\\nsf1 = inf  # positive infinity\\nsf2 = +inf # positive infinity\\nsf3 = -inf # negativ')",
+     "before": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infiniy': inf, 'sf1': inf, 'sf2': inf, 'sf3': -inf}",
+     "fix 1": "raises InvalidNumberError",
+     "fix 3": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infiniy': inf, 'sf1': inf, 'sf2': inf, 'sf3': -inf}",
+     "theirs": "{'date': Date(1979, 5, 27), 'time': Time(7, 32), 'plus-infiniy': inf, 'sf1': inf, 'sf2': inf, 'sf3': -inf}"
+    }
+   ]
+  },
+  "pair 2 3": {
+   "only first": 0,
+   "only second": 0,
+   "differ": 0,
+   "was failing": 0,
+   "both answer": 0,
+   "failing examples": [],
+   "examples": []
+  }
+ }
+}
