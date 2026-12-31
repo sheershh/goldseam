@@ -24,9 +24,10 @@ from itertools import islice
 TOOL = 4
 SEEDS = 60  # calls kept for each entry point
 WATCHED = 1500  # calls looked at for each changed function
-INPUTS = 600
+INPUTS = 2000
+WATCH_SECONDS = 20  # spent saving arguments, so watching cannot hold up a slow test suite
 CALL_SECONDS = 1.0
-REPLAY_SECONDS = 60
+REPLAY_SECONDS = 15
 LITERAL = (bool, int, float, str, bytes, list, tuple, dict, set, frozenset)
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 TEST_PATH = re.compile(r"(^|/)(tests?|testing)(/|$)|(^|/)(test_[^/]*|[^/]*_test|conftest)\.py$")
@@ -80,6 +81,7 @@ class Recorder:
             except (OSError, SyntaxError):
                 continue
         self.seen, self.calls, self.busy, self.paths = {}, {}, False, {}
+        self.spent = 0.0
         self.missed = 0  # calls whose arguments could not be saved
 
     def start(self):
@@ -100,15 +102,16 @@ class Recorder:
         if self.busy:
             return None
         self.seen[code] = self.seen.get(code, 0) + 1
-        if self.seen[code] > WATCHED:
+        if self.seen[code] > WATCHED or self.spent > WATCH_SECONDS:
             return sys.monitoring.DISABLE
-        self.busy = True
+        self.busy, began = True, time.monotonic()
         try:
             self.keep(sys._getframe(1))
         except Exception:  # noqa: BLE001 - watching must never change how a test ends
             self.missed += 1
         finally:
             self.busy = False
+            self.spent += time.monotonic() - began
         return None
 
     def keep(self, frame):
@@ -216,9 +219,11 @@ def vary(calls):
     inputs, seen = [], set()
 
     def put(blob):
-        if blob not in seen and len(inputs) < INPUTS:
-            seen.add(blob)
-            inputs.append(blob)
+        if blob in seen or len(inputs) >= INPUTS:
+            return False
+        seen.add(blob)
+        inputs.append(blob)
+        return True
 
     seeds = {}
     for key, kept in calls.items():
@@ -227,17 +232,22 @@ def vary(calls):
             continue
         step = max(1, len(blobs) / SEEDS)
         seeds[key] = [blobs[int(i * step)] for i in range(min(SEEDS, len(blobs)))]
-        for blob in seeds[key][: max(20, INPUTS // (3 * len(calls)))]:
+        for blob in seeds[key][: max(20, INPUTS // (6 * len(calls)))]:
             put(blob)
     keys = list(seeds)
-    for turn in range(INPUTS * 12):
+    grown = {key: [] for key in keys}
+    for turn in range(INPUTS * 6):
         if len(inputs) >= INPUTS or not keys:
             break
         key = keys[turn % len(keys)]
-        call, other = pickle.loads(rng.choice(seeds[key])), pickle.loads(rng.choice(seeds[key]))
+        # Building on earlier variations reaches combinations that a single nudge cannot.
+        base = rng.choice(grown[key] if grown[key] and rng.random() < 0.6 else seeds[key])
+        call, other = pickle.loads(base), pickle.loads(rng.choice(seeds[key]))
         for _ in range(rng.choice([1, 1, 2])):
             _nudge(call, other, rng)
-        put(pickle.dumps(call))
+        blob = pickle.dumps(call)
+        if len(blob) < 20_000 and put(blob):
+            grown[key].append(blob)
     return inputs
 
 
@@ -331,6 +341,12 @@ def describe(value, depth=0):
     return re.sub(r"0x[0-9a-fA-F]{6,}", "0x", text)
 
 
+def shape(call):
+    """The kind of call: which function, and the type of each argument. Used to group similar changes."""
+    values = [v for _, v in call["args"]] + call["more"] + list(call["named"].values())
+    return f"{call['name']}({', '.join(str(v) if isinstance(v, bool) else type(v).__name__ for v in values)})"
+
+
 def label(call):
     args = [describe(v) if n != "self" else "" for n, v in call["args"]]
     name = call["name"].removesuffix(".__init__")
@@ -399,10 +415,11 @@ def replay(calls, out):
             break
         random.seed(1)
         try:
-            text = label(pickle.loads(blob))[:1500]
+            call = pickle.loads(blob)
+            kind, text = shape(call), label(call)[:1500]
         except Exception:  # noqa: BLE001
-            text = "?"
-        results.append([text, *attempt(blob)])
+            kind = text = "?"
+        results.append([text, *attempt(blob), kind])
     sys.stdout = real
     with open(out, "w", encoding="utf-8") as file:
         json.dump(results, file)

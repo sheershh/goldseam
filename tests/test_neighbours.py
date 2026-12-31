@@ -2,7 +2,7 @@ import pickle
 import random
 
 from goldseam import probe
-from goldseam.neighbours import Neighbours, changed_lines
+from goldseam.neighbours import Change, Neighbours, changed_lines, examples
 
 
 def patch(work, old, new):
@@ -12,11 +12,11 @@ def patch(work, old, new):
     return made
 
 
-def test_a_careful_fix_changes_nothing_that_worked_before(work):
+def test_a_careful_fix_only_changes_the_reported_case(work):
     good = patch(work, "        return None", "        return default")
     found = Neighbours(work, good, []).compare(good)
     assert found.tried > 5
-    assert found.changes == []
+    assert found.changes and all(c.call.startswith("last([], ") for c in found.changes)
 
 
 def test_a_fix_that_breaks_a_neighbouring_call_is_caught(work):
@@ -38,7 +38,7 @@ def test_calls_come_from_the_given_test_too(work):
 def test_a_call_that_cannot_be_recorded_is_admitted(work):
     fix = patch(work, "return items[0]", "return next(iter(items))")
     near = Neighbours(work, fix, [])
-    near.stable = []
+    near.before = []
     assert near.compare(fix).note
 
 
@@ -78,3 +78,29 @@ def test_an_option_left_out_is_given_values_too():
 
 def test_a_call_that_cannot_be_read_back_is_skipped():
     assert probe.vary({("m", "f"): {b"not a pickle": None}}) == []
+
+
+def test_a_call_that_depends_on_the_clock_is_left_out(work):
+    work.box.sh(
+        f"cd {work_dir(work)} && printf '\\n\\ndef now(n):\\n    import time\\n    return time.time() + n\\n' >> tiny.py"
+    )
+    work.box.sh(
+        f"cd {work_dir(work)} && printf '\\n\\ndef test_now():\\n    from tiny import now\\n    assert now(1)\\n' >> tests/test_tiny.py"
+    )
+    work.box.sh(f"cd {work_dir(work)} && git commit -qam more")
+    fix = patch(work, "return time.time() + n", "return n + time.time()")
+    found = Neighbours(work, fix, []).compare(fix)
+    assert found.changes == [] and found.note
+
+
+def work_dir(work):
+    from goldseam import workspace
+
+    return workspace.REPO
+
+
+def test_examples_show_a_rare_kind_of_change_beside_a_common_one():
+    common = [Change(f"f([{i}], None)", "1", "2", "f(list, NoneType)") for i in range(50)]
+    rare = Change("f(['a', 'b', 'c'], 'a')", "1", "2", "f(list, str)")
+    shown = examples([*common, rare], 4)
+    assert rare in shown and len(shown) == 4

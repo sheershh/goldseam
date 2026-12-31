@@ -25,6 +25,7 @@ class Change:
     call: str
     before: str
     after: str
+    shape: str = ""
 
 
 @dataclass
@@ -69,10 +70,6 @@ class Neighbours:
             write_file(work.box, path, test)
             self._record(self.dir, f"{path} -q -c /dev/null --rootdir={self.dir} -p no:cacheprovider")
         self.before = self.observe()
-        again = self.observe()
-        self.stable = [
-            i for i, (a, b) in enumerate(zip(self.before, again, strict=False)) if a == b and a[1] == "value"
-        ]
 
     def _record(self, folder: str, args: str) -> None:
         self.log = self.work.box.sh(
@@ -95,27 +92,37 @@ class Neighbours:
             return []
 
     def compare(self, patch: str) -> Comparison:
+        """The original code runs again afterwards, so a call that depends on the clock or on chance is left out."""
         self.work.reset()
         self.work.apply(patch)
         after = self.observe()
         self.work.reset()
-        if not self.stable:
-            return Comparison(note="No call to the changed code could be repeated.")
-        both = [i for i in self.stable if i < len(after) and after[i][1] != "slow"]
-        found = [
-            Change(self.before[i][0], _say(self.before[i]), _say(after[i]))
-            for i in both
-            if differs(self.before[i], after[i])
+        again = self.observe()
+        rows = [
+            (a, b)
+            for a, b, c in zip(self.before, after, again, strict=False)
+            if a[1] == "value" and not differs(a, c) and b[1] != "slow"
         ]
-        return Comparison(len(both), found)
+        if not rows:
+            return Comparison(note="No call to the changed code could be repeated.")
+        return Comparison(len(rows), [Change(a[0], _say(a), _say(b), a[4]) for a, b in rows if differs(a, b)])
 
 
 def differs(a: list, b: list) -> bool:
-    return a[1:] != b[1:]
+    return a[1:4] != b[1:4]
+
+
+def examples(changes: list[Change], most: int = 6) -> list[Change]:
+    """The shortest call of each kind, the kinds taken in turn, so that one common change cannot hide a rare one."""
+    kinds: dict[tuple[str, bool], list[Change]] = {}
+    for c in sorted(changes, key=lambda c: (len(c.call), c.call)):
+        kinds.setdefault((c.shape, c.after.startswith("raises ")), []).append(c)
+    ranked = sorted(kinds.values(), key=lambda k: -len(k))
+    return [k[turn] for turn in range(most) for k in ranked if turn < len(k)][:most]
 
 
 def _say(seen: list) -> str:
-    _, kind, text, changed = seen
-    if kind == "error":
+    kind, text, changed = seen[1:4]
+    if kind != "value":
         return f"raises {text}"
     return text if text != "None" or not changed else f"leaves {'; '.join(changed)}"

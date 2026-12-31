@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from goldseam.neighbours import Neighbours, _say, differs
+from goldseam.neighbours import Neighbours, _say, differs, examples
 from goldseam.sandbox import open_sandbox
 from goldseam.workspace import Workspace
 
@@ -69,20 +69,30 @@ def main(name: str, out: str) -> None:
                 work.reset()
             truth = {t[0]: t for t in theirs}
             was = {b[0]: b for b in near.before}
-            listed = []
+            listed, shown = [], examples(found.changes)
             for c in found.changes:
                 t = truth.get(c.call)
                 listed.append(
-                    {"call": c.call[:600], "before": c.before[:600], "after": c.after[:600]}
-                    | ({"theirs": _say(t)[:600], "wanted": differs(was[c.call], t)} if t else {})
+                    {"call": c.call[:600], "before": c.before[:600], "after": c.after[:600], "shown": c in shown}
+                    | (
+                        {"theirs": _say(t)[:600], "wanted": differs(was[c.call], t), "same": _say(t) == c.after}
+                        if t
+                        else {}
+                    )
                 )
             if theirs:
                 row["side"] = sum(not x["wanted"] for x in listed if "wanted" in x)
-            results[key] = row | {"changes": listed[:200]}
+                row["other"] = sum(x["wanted"] and not x["same"] for x in listed if "wanted" in x)
+            results[key] = row | {
+                "changes": [x for x in listed if x["shown"]] + [x for x in listed if not x["shown"]][:100]
+            }
             print(
                 name,
                 key,
-                {k: row.get(k) for k in ("right", "claimed", "calls", "seconds", "tried", "changed", "side", "note")},
+                {
+                    k: row.get(k)
+                    for k in ("right", "claimed", "calls", "seconds", "tried", "changed", "side", "other", "note")
+                },
             )
     finally:
         box.close()
