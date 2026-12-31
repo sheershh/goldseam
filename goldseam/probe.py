@@ -228,11 +228,15 @@ def vary(calls):
 
     seeds = {}
     for key, kept in calls.items():
-        blobs = [b for b in sorted(kept, key=len) if _loads(b)]
-        if not blobs:
-            continue
+        blobs = sorted(kept, key=len)
         step = max(1, len(blobs) / SEEDS)
-        seeds[key] = [blobs[int(i * step)] for i in range(min(SEEDS, len(blobs)))]
+        picked = [blobs[int(i * step)] for i in range(min(SEEDS, len(blobs)))]
+        # Every entry point gets some of the time, however slow its arguments are to load.
+        until = began + VARY_SECONDS / 2 * (len(seeds) + 1) / len(calls)
+        good = [b for i, b in enumerate(picked) if (i < 2 or time.monotonic() < until) and _loads(b)]
+        if not good:
+            continue
+        seeds[key] = good
         for blob in seeds[key][: max(20, INPUTS // (6 * len(calls)))]:
             put(blob)
     keys = list(seeds)
@@ -423,26 +427,26 @@ def prepare(calls, out):
 
 
 def replay(calls, out):
-    """Makes the calls in order. An interrupted call can leave the library in a broken state, so a new process follows it."""
+    """Makes the calls in order. An interrupted call can leave the library in a broken state, so a new process follows it.
+
+    Each result is written at once, one to a line, so running out of time loses only the calls not yet made.
+    """
     with open(calls, "rb") as file:
         blobs = pickle.load(file)
     began, at = time.monotonic(), 0
     os.chdir(tempfile.mkdtemp())
-    lines = out + ".part"
-    open(lines, "w").close()
+    open(out, "w").close()
     while at < len(blobs) and time.monotonic() - began < REPLAY_SECONDS:
         child = os.fork()
         if not child:
-            _replay_from(blobs, at, lines, began)
+            _replay_from(blobs, at, out, began)
         os.waitpid(child, 0)
-        with open(lines, encoding="utf-8") as file:
+        with open(out, encoding="utf-8") as file:
             done = sum(1 for _ in file)
         if done == at:  # it died without a word, for example from a crash in C code
-            _write(lines, ["?", "lost", "", [], "?"])
+            _write(out, ["?", "lost", "", [], "?"])
             done += 1
         at = done
-    with open(lines, encoding="utf-8") as file, open(out, "w", encoding="utf-8") as whole:
-        json.dump([json.loads(line) for line in file], whole)
     print(f"made {at} calls")
 
 
@@ -451,11 +455,11 @@ def _write(path, row):
         file.write(json.dumps(row) + "\n")
 
 
-def _replay_from(blobs, at, lines, began):
+def _replay_from(blobs, at, out, began):
     warnings.simplefilter("ignore")
     sys.stdout = io.StringIO()
     try:
-        with open(lines, "a", encoding="utf-8") as file:
+        with open(out, "a", encoding="utf-8") as file:
             for blob in blobs[at:]:
                 if time.monotonic() - began > REPLAY_SECONDS:
                     break

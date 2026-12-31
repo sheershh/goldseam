@@ -21,6 +21,7 @@ from .workspace import Workspace, is_test_path
 
 PROBE = Path(__file__).with_name("probe.py")
 RECORD_SECONDS = 60
+PREPARE_SECONDS = 60
 REPLAY_SECONDS = 30
 HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@")
 
@@ -74,7 +75,7 @@ class Neighbours:
             path = f"{self.dir}/test_seed_{n}.py"
             write_file(work.box, path, test)
             self._record(self.dir, f"{path} -q -c /dev/null --rootdir={self.dir} -p no:cacheprovider")
-        work.box.sh(f"cd {self.dir} && {workspace.PY} probe.py prepare calls.pkl inputs.pkl", REPLAY_SECONDS)
+        work.box.sh(f"cd {self.dir} && {workspace.PY} probe.py prepare calls.pkl inputs.pkl", PREPARE_SECONDS)
         self.before = self.observe()
 
     def _record(self, folder: str, args: str) -> None:
@@ -87,15 +88,13 @@ class Neighbours:
     def observe(self) -> list[list]:
         """What every call does on the code as it stands."""
         out = f"{self.dir}/seen.json"
-        res = self.work.box.sh(
+        self.work.box.sh(
             f"rm -f {out}; cd {self.dir} && ulimit -v 3000000 2>/dev/null; {workspace.PY} {self.dir}/probe.py replay "
-            f"{self.dir}/inputs.pkl {out} >/dev/null 2>{self.dir}/err; cat {out}",
+            f"{self.dir}/inputs.pkl {out} >/dev/null 2>{self.dir}/err",
             REPLAY_SECONDS,
         )
-        try:
-            return json.loads(res.out)
-        except ValueError:
-            return []
+        # Read separately, so a slow machine that runs out of time still shows the calls it made.
+        return complete(self.work.box.sh(f"cat {out} 2>/dev/null").out)
 
     def watch(self, patches: list[str]) -> tuple[list[list], list[list[list]]]:
         """What every call that can be relied on did before, and what it does with each patch.
@@ -130,11 +129,18 @@ class Neighbours:
 
 
 def disagreements(before: list, one: list, two: list) -> dict[str, list[int]]:
-    """Calls that worked before and that two fixes treat differently, by which of the two changed them."""
+    """Calls that two fixes treat differently, by which of the two went its own way.
+
+    When a call used to fail, both may have repaired it but with different answers. That counts for both.
+    """
     found: dict[str, list[int]] = {"one": [], "two": [], "both": []}
     for i, (old, a, b) in enumerate(zip(before, one, two, strict=True)):
-        if old[1] == "value" and differs(a, b):
+        if not differs(a, b):
+            continue
+        if old[1] == "value":
             found["two" if not differs(old, a) else "one" if not differs(old, b) else "both"].append(i)
+        elif a[1] == b[1] == "value":
+            found["both"].append(i)
     return found
 
 
@@ -154,6 +160,17 @@ def merged(patches: list[str]) -> dict[str, list[int]]:
 
 def _change(a: list, b: list) -> Change:
     return Change(a[0][:600], say(a)[:600], say(b)[:600], a[4])
+
+
+def complete(lines: str) -> list[list]:
+    """One result a line. The last one is dropped when it was cut short."""
+    rows = []
+    for line in lines.splitlines():
+        try:
+            rows.append(json.loads(line))
+        except ValueError:
+            break
+    return rows
 
 
 def differs(a: list, b: list) -> bool:

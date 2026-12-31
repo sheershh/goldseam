@@ -113,7 +113,7 @@ p code { font: 500 .88em/1 var(--mono), monospace; overflow-wrap: anywhere; }
 .take { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; margin-top: 1rem; } .take button { border: 1px solid var(--leaf); border-radius: 999px; background: none; color: var(--leaf); font-weight: 600; padding: .6rem 1.3rem; }
 .take button:first-child { background: var(--leaf); color: #1d1402; } .take button:hover { background: rgb(223 189 116 / .14); } .take button:first-child:hover { background: #ecd193; }
 .result .beside { list-style: none; padding: 0; } .beside li { padding: .7rem 0; border-top: 1px solid #1c4436; overflow-wrap: anywhere; } .beside code { font-size: .875rem; }
-.beside dl { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .9rem; margin: .3rem 0 0; } .beside dt { color: var(--ash); } .beside dd { margin: 0; min-width: 0; }
+.beside dl { display: grid; grid-template-columns: max-content 1fr; gap: .1rem .9rem; margin: .3rem 0 0; } .beside dt { color: var(--ash); } .beside dd { margin: 0; min-width: 0; text-align: left; }
 .result details { margin-top: 1.6rem; } .result summary { cursor: pointer; font-weight: 600; margin-bottom: .5rem; } .how { padding: 3rem clamp(1.25rem, 5vw, 5rem) 0; }
 
 @media (max-width: 820px) {

@@ -120,7 +120,7 @@ def test_two_fixes_that_each_break_something_confirm_nothing(work):
     }
     out, _, _ = run(work, *attempt(TEST, GREEDY), *attempt(TEST, other), tries=2)
     assert out.verdict == "unconfirmed"
-    assert "used to work" in out.reason
+    assert "nearby calls" in out.reason
 
 
 def test_a_project_whose_calls_cannot_be_repeated_is_judged_as_before(work, monkeypatch):

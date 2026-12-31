@@ -165,8 +165,8 @@ def _decide(out: Outcome, votes: dict[int, int], tries: int, clashes: dict[int, 
         else:
             out.verdict = "unconfirmed"
             out.reason = (
-                "Separate attempts pass each other's tests, but they treat some calls that used to work differently, "
-                "so at least one of them breaks something."
+                "Separate attempts pass each other's tests, but they treat some nearby calls differently, "
+                "so at least one of them is wrong."
                 if any(clashes.values())
                 else "Only one attempt found a fix that passes its own checks, so nothing backs it up."
                 if len(votes) == 1

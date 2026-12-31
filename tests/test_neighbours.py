@@ -2,7 +2,7 @@ import pickle
 import random
 
 from goldseam import probe
-from goldseam.neighbours import Change, Neighbours, changed_lines, disagreements, examples
+from goldseam.neighbours import Change, Neighbours, changed_lines, complete, disagreements, examples
 
 
 def patch(work, old, new):
@@ -141,3 +141,31 @@ def test_a_call_that_never_ends_is_stopped_even_if_it_catches_everything(monkeyp
     for name in ("endless", "catches"):
         call = {"module": "slowmod", "name": name, "args": [["n", 1]], "more": [], "named": {}}
         assert probe.attempt(pickle.dumps(call))[1] == "slow"
+
+
+def test_two_answers_to_a_call_that_used_to_fail_count_for_both():
+    old, dash, blank = (
+        ["f()", "error", "ValueError", [], ""],
+        ["f()", "value", "'-'", [], ""],
+        ["f()", "value", "''", [], ""],
+    )
+    assert disagreements([old], [dash], [blank]) == {"one": [], "two": [], "both": [0]}
+    assert disagreements([old], [old], [blank]) == {"one": [], "two": [], "both": []}
+
+
+def test_running_out_of_time_keeps_the_calls_already_made(work):
+    assert complete('["f(1)", "value"]\n["f(2)", "val') == [["f(1)", "value"]]
+    fix = patch(work, "        return None", "        return default")
+    near = Neighbours(work, [fix], [])
+    whole, plain = near.before, work.box.sh
+
+    def slow(script, timeout=60):
+        res = plain(script, timeout)
+        if " replay " in script:
+            plain(f"head -c 3000 {near.dir}/seen.json > {near.dir}/cut && mv {near.dir}/cut {near.dir}/seen.json")
+        return res
+
+    work.box.sh = slow
+    part = near.observe()
+    assert 0 < len(part) < len(whole) and part == whole[: len(part)]
+    assert near.compare(fix).tried
