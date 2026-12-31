@@ -3,18 +3,20 @@
 One attempt can fool itself: it guesses a detail the issue never mentioned, writes that
 guess into its test, and bends the code until the test passes. A second attempt, which
 knows nothing of the first, rarely makes the same guess. So a fix is only called verified
-when it also passes a test that a different attempt wrote. Plain code does the counting.
+when it also passes a test that a different attempt wrote, and when it does not change calls that
+used to work and that the other attempt left alone. Plain code does the counting.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 from .agent import Agent, Attempt, Limits
 from .github import Issue
 from .llm import LLM, LLMError
+from .neighbours import Neighbours, disagreements, examples, say, summary
 from .workspace import Workspace
 
 
@@ -32,6 +34,9 @@ class Outcome:
     tokens_in: int = 0
     tokens_out: int = 0
     baseline_passed: int = 0
+    tried: int = 0  # nearby calls made to the code before and after the fix
+    changes: list[dict] = field(default_factory=list)  # a few that worked before and now give something else
+    changed: int = 0  # how many there were
 
 
 def solve(
@@ -81,6 +86,8 @@ def prepare(work: Workspace, emit: Callable) -> list[dict]:
 
 def _attempts(issue, work, models, emit, limits, tries, files, out) -> None:
     votes: dict[int, int] = {}
+    clashes: dict[int, int] = {}
+    nearby: dict[int, tuple] = {}
     for n in range(1, tries + 1):
         work.reset()
         emit("attempt", n=n)
@@ -94,11 +101,19 @@ def _attempts(issue, work, models, emit, limits, tries, files, out) -> None:
             continue
         votes[n] = 0
         for other in [a for a in out.attempts if a.verdict == "verified" and a.n != n]:
-            votes[n] += _passes(work, emit, done, other)
-            votes[other.n] += _passes(work, emit, other, done)
+            passed = {n: _passes(work, emit, done, other), other.n: _passes(work, emit, other, done)}
+            if not any(passed.values()):
+                continue
+            stray = _strays(work, emit, other, done, nearby)
+            for one, ok in passed.items():
+                votes[one] += ok and not stray[one]
+                clashes[one] = clashes.get(one, 0) + (stray[one] if ok else 0)
         if max(votes.values()) > 0:
             break
-    _decide(out, votes, tries)
+    _decide(out, votes, tries, clashes)
+    if out.patch and out.winner in nearby:
+        out.tried, changes = nearby[out.winner]
+        out.changed, out.changes = len(changes), [asdict(c) for c in examples(changes)]
 
 
 def _passes(work: Workspace, emit: Callable, fix: Attempt, exam: Attempt) -> bool:
@@ -109,11 +124,38 @@ def _passes(work: Workspace, emit: Callable, fix: Attempt, exam: Attempt) -> boo
     return ok
 
 
-def _decide(out: Outcome, votes: dict[int, int], tries: int) -> None:
+def _strays(work: Workspace, emit: Callable, a: Attempt, b: Attempt, nearby: dict) -> dict[int, int]:
+    """For each of two fixes, how many calls that used to work it treats in a way the other one does not support."""
+    try:
+        near = Neighbours(work, [a.patch, b.patch], [a.test, b.test])
+        before, (one, two) = near.watch([a.patch, b.patch])
+    except RuntimeError as exc:
+        emit("alike", one=a.n, two=b.n, tried=0, ok=True, reason=str(exc)[:200])
+        return {a.n: 0, b.n: 0}
+    split = disagreements(before, one, two)
+    for n, seen in ((a.n, one), (b.n, two)):
+        nearby[n] = summary(before, seen)
+    stray = {a.n: len(split["one"]), b.n: len(split["two"])}
+    if not any(stray.values()):
+        # Neither went its own way elsewhere, so nothing says which of their two answers is the right one.
+        stray = dict.fromkeys(stray, len(split["both"]))
+    shown = [
+        {"call": before[i][0][:300], "before": say(before[i])[:300], "one": say(one[i])[:300], "two": say(two[i])[:300]}
+        for part in split.values()
+        for i in sorted(part, key=lambda i: len(before[i][0]))[:2]
+    ]
+    emit(
+        "alike", one=a.n, two=b.n, tried=nearby[a.n][0], ok=not any(stray.values()),
+        only_one=len(split["one"]), only_two=len(split["two"]), both=len(split["both"]), examples=shown,
+    )  # fmt: skip
+    return stray
+
+
+def _decide(out: Outcome, votes: dict[int, int], tries: int, clashes: dict[int, int]) -> None:
     made = {a.n: a for a in out.attempts}
     if votes:
         # Most agreement first, then the smallest change.
-        best = made[max(votes, key=lambda n: (votes[n], -len(made[n].patch)))]
+        best = made[max(votes, key=lambda n: (votes[n], -clashes.get(n, 0), -len(made[n].patch)))]
         out.winner, out.patch, out.test = best.n, best.patch, best.test
         if tries == 1:
             out.verdict, out.reason = "verified", best.reason
@@ -123,7 +165,10 @@ def _decide(out: Outcome, votes: dict[int, int], tries: int) -> None:
         else:
             out.verdict = "unconfirmed"
             out.reason = (
-                "Only one attempt found a fix that passes its own checks, so nothing backs it up."
+                "Separate attempts pass each other's tests, but they treat some calls that used to work differently, "
+                "so at least one of them breaks something."
+                if any(clashes.values())
+                else "Only one attempt found a fix that passes its own checks, so nothing backs it up."
                 if len(votes) == 1
                 else "Separate attempts found different fixes, and none passes another attempt's test."
             )

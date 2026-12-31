@@ -358,24 +358,32 @@ def label(call):
 
 
 def attempt(blob):
+    """One call: what it was, how it ended, and what it did to its arguments."""
+    text = kind = "?"
     signal.signal(signal.SIGALRM, _alarm)
-    signal.setitimer(signal.ITIMER_REAL, CALL_SECONDS)
+    # It repeats, because the code being called may catch the first one.
+    signal.setitimer(signal.ITIMER_REAL, CALL_SECONDS, 0.2)
     try:
         call = pickle.loads(blob)
+        text, kind = label(call)[:1500], shape(call)
         try:
             values = [v for _, v in call["args"]]
             result = describe(find(call["module"], call["name"])(*values, *call["more"], **call["named"]))
             # A call may do its work by changing what it was given.
             changed = [describe(v) for v in values if not hasattr(v, "__next__") and not isinstance(v, str | int)]
-            return ["value", result[:4000], [c[:4000] for c in changed]]
+            seen = ["value", result[:4000], [c[:4000] for c in changed]]
         except Exception as exc:  # noqa: BLE001 - an exception is a result like any other
-            return ["error", type(exc).__name__, []]
+            seen = ["error", type(exc).__name__, []]
     except TooSlow:
-        return ["slow", "", []]
+        seen = ["slow", "", []]
     except BaseException as exc:  # noqa: BLE001
-        return ["lost", type(exc).__name__, []]
+        seen = ["lost", type(exc).__name__, []]
     finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
+        try:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+        except TooSlow:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+    return [text, *seen, kind]
 
 
 def record(repo, changed, out, args):
@@ -415,11 +423,9 @@ def replay(calls, out):
             break
         random.seed(1)
         try:
-            call = pickle.loads(blob)
-            kind, text = shape(call), label(call)[:1500]
-        except Exception:  # noqa: BLE001
-            kind = text = "?"
-        results.append([text, *attempt(blob), kind])
+            results.append(attempt(blob))
+        except TooSlow:  # it went off just as the call ended
+            results.append(["?", "slow", "", [], "?"])
     sys.stdout = real
     with open(out, "w", encoding="utf-8") as file:
         json.dump(results, file)

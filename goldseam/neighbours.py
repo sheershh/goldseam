@@ -20,6 +20,8 @@ from .sandbox import write_file
 from .workspace import Workspace, is_test_path
 
 PROBE = Path(__file__).with_name("probe.py")
+RECORD_SECONDS = 120
+REPLAY_SECONDS = 40
 HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@")
 
 
@@ -78,7 +80,7 @@ class Neighbours:
         self.log = self.work.box.sh(
             f"cd {folder} && {workspace.PY} {self.dir}/probe.py record {workspace.REPO} {self.dir}/changed.json "
             f"{self.dir}/calls.pkl {args}",
-            240,
+            RECORD_SECONDS,
         ).out[-600:]
 
     def observe(self) -> list[list]:
@@ -87,7 +89,7 @@ class Neighbours:
         res = self.work.box.sh(
             f"rm -f {out}; cd {self.dir} && ulimit -v 3000000 2>/dev/null; {workspace.PY} {self.dir}/probe.py replay "
             f"{self.dir}/calls.pkl {out} >/dev/null 2>{self.dir}/err; cat {out}",
-            100,
+            REPLAY_SECONDS,
         )
         try:
             return json.loads(res.out)
@@ -111,10 +113,8 @@ class Neighbours:
 
     def compare(self, patch: str) -> Comparison:
         before, (after,) = self.watch([patch])
-        worked = [(a, b) for a, b in zip(before, after, strict=True) if a[1] == "value"]
-        if not worked:
-            return Comparison(note="No call to the changed code could be repeated.")
-        return Comparison(len(worked), [_change(a, b) for a, b in worked if differs(a, b)])
+        tried, changes = summary(before, after)
+        return Comparison(tried, changes, "" if tried else "No call to the changed code could be repeated.")
 
 
 def disagreements(before: list, one: list, two: list) -> dict[str, list[int]]:
@@ -126,6 +126,12 @@ def disagreements(before: list, one: list, two: list) -> dict[str, list[int]]:
     return found
 
 
+def summary(before: list, after: list) -> tuple[int, list[Change]]:
+    """How many calls worked before, and the ones that now give something else."""
+    worked = [(a, b) for a, b in zip(before, after, strict=True) if a[1] == "value"]
+    return len(worked), [_change(a, b) for a, b in worked if differs(a, b)]
+
+
 def merged(patches: list[str]) -> dict[str, list[int]]:
     lines: dict[str, set[int]] = {}
     for patch in patches:
@@ -135,7 +141,7 @@ def merged(patches: list[str]) -> dict[str, list[int]]:
 
 
 def _change(a: list, b: list) -> Change:
-    return Change(a[0], say(a), say(b), a[4])
+    return Change(a[0][:600], say(a)[:600], say(b)[:600], a[4])
 
 
 def differs(a: list, b: list) -> bool:

@@ -117,3 +117,27 @@ def test_two_fixes_that_pass_each_others_tests_can_still_disagree(work):
     found = disagreements(before, one, two)
     assert found["two"] and not found["one"]
     assert disagreements(before, one, one) == {"one": [], "two": [], "both": []}
+
+
+def test_a_call_that_never_ends_is_stopped_even_if_it_catches_everything(monkeypatch):
+    import sys
+    import types
+
+    def catches(n):
+        try:
+            while True:
+                pass
+        except BaseException:  # noqa: BLE001
+            while True:
+                pass
+
+    def endless(n):
+        while True:
+            pass
+
+    module = types.SimpleNamespace(catches=catches, endless=endless)
+    monkeypatch.setitem(sys.modules, "slowmod", module)
+    monkeypatch.setattr(probe, "CALL_SECONDS", 0.2)
+    for name in ("endless", "catches"):
+        call = {"module": "slowmod", "name": name, "args": [["n", 1]], "more": [], "named": {}}
+        assert probe.attempt(pickle.dumps(call))[1] == "slow"
