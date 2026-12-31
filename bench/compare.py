@@ -8,6 +8,7 @@ they did not make is a side effect; one that they made too was wanted.
 
 import json
 import sys
+import time
 from pathlib import Path
 
 from goldseam.neighbours import Neighbours, _say, differs
@@ -51,6 +52,7 @@ def main(name: str, out: str) -> None:
         box.cut_network()
         work.measure_baseline()
         for key, fix in fixes.items():
+            began = time.monotonic()
             near = Neighbours(work, fix["patch"], [fix["test"]] if fix["test"] else tests[:2])
             row = {"right": fix["right"], "claimed": fix["claimed"], "log": near.log, "calls": len(near.before)}
             try:
@@ -58,6 +60,7 @@ def main(name: str, out: str) -> None:
             except RuntimeError as exc:
                 results[key] = row | {"note": str(exc)}
                 continue
+            row["seconds"] = round(time.monotonic() - began, 1)
             row |= {"tried": found.tried, "note": found.note, "changed": len(found.changes), "side": None}
             theirs: list = []
             if case.get("maintainer_diff"):
@@ -76,7 +79,11 @@ def main(name: str, out: str) -> None:
             if theirs:
                 row["side"] = sum(not x["wanted"] for x in listed if "wanted" in x)
             results[key] = row | {"changes": listed[:200]}
-            print(name, key, {k: row.get(k) for k in ("right", "claimed", "calls", "tried", "changed", "side", "note")})
+            print(
+                name,
+                key,
+                {k: row.get(k) for k in ("right", "claimed", "calls", "seconds", "tried", "changed", "side", "note")},
+            )
     finally:
         box.close()
     path = Path(out) / f"{name}.json"

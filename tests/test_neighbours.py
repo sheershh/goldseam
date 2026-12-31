@@ -68,3 +68,13 @@ def test_nearby_keeps_the_type():
     rng = random.Random(1)
     for value in (True, 3, 1.5, "abc", b"ab", [1, 2], (1, "x"), {"a": 1}):
         assert all(type(probe.nearby(value, rng)) is type(value) for _ in range(30))
+
+
+def test_an_option_left_out_is_given_values_too():
+    call = {"module": "m", "name": "f", "args": [["src", ["a", "b"]], ["sep", None]], "more": [], "named": {}}
+    made = [pickle.loads(b) for b in probe.vary({("m", "f"): {pickle.dumps(call): None}})]
+    assert {"a", "b", 1} <= {c["args"][1][1] for c in made if not isinstance(c["args"][1][1], list)}
+
+
+def test_a_call_that_cannot_be_read_back_is_skipped():
+    assert probe.vary({("m", "f"): {b"not a pickle": None}}) == []

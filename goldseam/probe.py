@@ -222,7 +222,9 @@ def vary(calls):
 
     seeds = {}
     for key, kept in calls.items():
-        blobs = sorted(kept, key=len)
+        blobs = [b for b in sorted(kept, key=len) if _loads(b)]
+        if not blobs:
+            continue
         step = max(1, len(blobs) / SEEDS)
         seeds[key] = [blobs[int(i * step)] for i in range(min(SEEDS, len(blobs)))]
         for blob in seeds[key][: max(20, INPUTS // (3 * len(calls)))]:
@@ -239,6 +241,23 @@ def vary(calls):
     return inputs
 
 
+def _loads(blob):
+    try:
+        return pickle.loads(blob)
+    except Exception:  # noqa: BLE001 - for example a class that only exists inside a test
+        return None
+
+
+def _given(call, rng):
+    """A value for an option that was left out: something from the other arguments, or a small plain value."""
+    values = [v for _, v in call["args"]] + call["more"] + list(call["named"].values())
+    parts = [x for v in values if isinstance(v, str | bytes | list | tuple) for x in v[:50]]
+    parts = [x for x in parts if x is not None and isinstance(x, LITERAL)]
+    if parts and rng.random() < 0.6:
+        return rng.choice(parts)
+    return rng.choice([0, 1, 2, True, "", " ", "a"])
+
+
 def _nudge(call, other, rng):
     spots = [("args", i) for i, (_, v) in enumerate(call["args"]) if v is None or isinstance(v, LITERAL)]
     spots += [("more", i) for i, v in enumerate(call["more"]) if isinstance(v, LITERAL)]
@@ -250,12 +269,18 @@ def _nudge(call, other, rng):
     if where == "args":
         name, value = call["args"][at]
         theirs = next((v for n, v in other["args"] if n == name), value)
-        call["args"][at][1] = theirs if swap or value is None else nearby(value, rng)
+        call["args"][at][1] = _another(value, theirs, swap, call, rng)
     elif where == "more":
         call["more"][at] = nearby(call["more"][at], rng)
     else:
         value = call["named"][at]
-        call["named"][at] = other["named"].get(at, value) if swap or value is None else nearby(value, rng)
+        call["named"][at] = _another(value, other["named"].get(at, value), swap, call, rng)
+
+
+def _another(value, theirs, swap, call, rng):
+    if swap:
+        return theirs
+    return _given(call, rng) if value is None else nearby(value, rng)
 
 
 # Making the calls
