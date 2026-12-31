@@ -214,7 +214,7 @@ def check(
         for name, patch in patches.items():
             emit("fix", name=name)
             report = grade(work, patch, exams, emit)
-            if report.verdict == "unclear" and errors and len(proven(exams)) < NEEDED:
+            if report.verdict == "unclear" and errors and not proven(exams):
                 report.verdict, report.reason = "error", f"The model could not finish the tests. {errors[-1]}"[:400]
             reports[name] = report
         torn = [name for name, r in reports.items() if len(r.exams) == NEEDED and r.verdict == "unclear"]

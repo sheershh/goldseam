@@ -160,6 +160,9 @@ class LLM:
                     return res.json()
                 last = f"HTTP {res.status_code}: {res.text[:300]}"
                 if re.search("tool_use_failed|output_parse_failed", res.text) and attempt < 2:
+                    if attempt and body.get("tools"):
+                        # Asking again the same way did not help, so the agent gets the text and says what is wrong.
+                        return {"choices": [{"message": {"content": _refused_text(res)}}]}
                     continue  # Groq refuses a reply whose tool call is malformed; the next one is usually fine
                 if res.status_code not in (408, 429) and res.status_code < 500:
                     break
@@ -200,6 +203,13 @@ class LLM:
             return
         if limit > 0:
             self._left = (left, limit, time.monotonic())
+
+
+def _refused_text(res: httpx.Response) -> str:
+    try:
+        return str(res.json()["error"].get("failed_generation") or "")[:2000]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return ""
 
 
 def _parse_call(raw: dict) -> ToolCall:

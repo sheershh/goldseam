@@ -150,6 +150,15 @@ def test_a_malformed_tool_call_refused_by_the_provider_is_asked_for_again(code):
     assert fake_llm(lambda _: next(answers)).chat([]).text == "hi"
 
 
+def test_a_reply_that_stays_malformed_is_handed_back_as_plain_text():
+    error = {"code": "output_parse_failed", "failed_generation": "We need to see last."}
+    llm = fake_llm(lambda _: httpx.Response(400, json={"error": error}))
+    reply = llm.chat([], tools=[{"type": "function"}])
+    assert reply.text == "We need to see last." and not reply.tool_calls
+    with pytest.raises(LLMError):
+        llm.chat([])  # without tools the text would be taken for an answer
+
+
 def test_an_attempt_that_keeps_failing_is_stopped(work):
     wrong = [
         ("edit_file", {"path": "tiny.py", "old": f"return {a}", "new": f"return {b}"})
