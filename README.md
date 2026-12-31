@@ -98,7 +98,9 @@ To rerun the benchmark for free, fork the repository and start the `bench` workf
 
 This part is an experiment. Read the accuracy figures below before trusting a result.
 
-`goldseam check` judges a fix that a person or another AI tool wrote. The model writes two separate tests from the issue alone and never sees the fix. Both must fail on the original code. If they disagree about the fix, a third one is written. Then the fix is applied, and the two tests and the project's own suite are run.
+`goldseam check` judges a fix that a person or another AI tool wrote. The model writes two separate tests from the issue alone and never sees the fix. Both must fail on the original code. If they disagree about the fix, a third one is written. Then the fix is applied, and the two tests and the project's own suite are run. Last, it lists the nearby calls that used to work and now give something else. That list is for the reader and does not change the result.
+
+On the website, paste a pull request link in the same box. The description has to name the issue, for example "Fixes #12".
 
 | Result | When |
 |---|---|

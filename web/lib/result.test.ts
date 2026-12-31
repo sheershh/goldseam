@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { answer, beside, phaseOf, proof, type Outcome } from "./result";
+import { answer, beside, checked, checkPhaseOf, phaseOf, proof, type Check, type Outcome } from "./result";
 import type { RunEvent } from "./run";
 
 const e = (kind: string, over: Partial<RunEvent> = {}): RunEvent => ({ t: 0, kind, ...over });
@@ -28,4 +28,10 @@ test("side effects are reported, and never claimed to be absent when they were n
   expect(beside(out({ tried: 0 }))).toContain("not checked");
   expect(beside(out({ tried: 1200, changed: 0 }))).toContain("same answer");
   expect(beside(out({ tried: 1200, changed: 14 }))).toContain("14 now give something else");
+});
+test("a check never says that a fix is right, only that it looks right", () => {
+  const c = (verdict: Check["verdict"]) => checked({ verdict } as Check).title;
+  expect([c("holds"), c("fails"), c("unclear")]).toEqual(["It looks right", "It breaks existing tests", "We can't tell"]);
+  const all = [e("files"), e("attempt"), e("fix"), e("exam"), e("stage", { stage: "beside" })];
+  expect(all.map((_, i) => checkPhaseOf(all.slice(0, i + 1)))).toEqual([0, 1, 2, 2, 3]);
 });

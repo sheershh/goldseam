@@ -13,7 +13,7 @@ cd gs && uv sync --locked --no-dev -q && timeout -k 60 2400 .venv/bin/python -m 
 curl -sS -m 20 -H "authorization: Bearer $RUN_TOKEN" -H "content-type: application/json" -d '{"end":{"problem":"error"}}' "$RUN_URL"
 `;
 
-export async function launch(id: string, issue: Issue) {
+export async function launch(id: string, { pull, ...issue }: Issue, patch?: string) {
   try {
     // This sandbox holds the keys and only ever runs our own code. The project's code runs in a second one that it opens.
     const box = await Sandbox.create({ persistent: false, timeout: 44 * 60_000, resources: { vcpus: 1 } });
@@ -21,7 +21,7 @@ export async function launch(id: string, issue: Issue) {
     await box.runCommand({
       cmd: "bash", args: ["-c", `(${START}) > /tmp/log 2>&1`], detached: true,
       env: {
-        RUN_URL: `${SITE}/api/runs/${id}/events`, RUN_TOKEN: tokenFor(id), RUN_ISSUE: JSON.stringify(issue),
+        RUN_URL: `${SITE}/api/runs/${id}/events`, RUN_TOKEN: tokenFor(id), RUN_ISSUE: JSON.stringify(issue), ...(pull && patch && { RUN_PATCH: patch }),
         GOLDSEAM_REF: process.env.GOLDSEAM_REF ?? "main", GROQ_API_KEY: process.env.GROQ_API_KEY!, VERCEL_OIDC_TOKEN: await getVercelOidcToken(),
       },
     });

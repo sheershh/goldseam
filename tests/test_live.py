@@ -64,3 +64,28 @@ def test_a_used_up_limit_is_not_a_result_about_the_bug():
     assert live.ending(outcome("error", "HTTP 500"))["problem"] == "error"
     assert "run" in live.ending(outcome("verified", "ok", cut))
     assert "run" in live.ending(outcome("reproduced", "not fixed"))
+
+
+def checked(verdict, reason="ok", *exams):
+    report = {"verdict": verdict, "reason": reason}
+    return {"model": "m", "baseline_passed": 5, "reports": {"fix": report}, "exams": [{"reason": r} for r in exams]}
+
+
+def test_a_check_goes_the_same_way(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "x")
+    got, client = site()
+
+    def look(issue, patches, llm, sandbox, limits, on_event, second):
+        assert patches == {"fix": "diff"} and second.model != llm.model
+        on_event({"n": 0})
+        return checked("holds")
+
+    live.examine(ISSUE, "diff", live.Reporter("http://site/x", "tok", client, pause=0), look=look)
+    assert got[-1]["end"]["run"]["check"] == {"verdict": "holds", "reason": "ok", "baseline_passed": 5}
+
+
+def test_a_check_cut_short_gives_no_verdict_but_a_break_still_counts():
+    cut = "groq's limit is used up for another 14 minutes."
+    assert live.ending_check(checked("unclear", "x", cut)) == {"problem": "limit"}
+    assert live.ending_check(checked("error", "no"))["problem"] == "error"
+    assert live.ending_check(checked("fails", "x", cut))["run"]["check"]["verdict"] == "fails"

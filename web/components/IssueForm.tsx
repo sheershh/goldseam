@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { parseIssue } from "@/lib/link";
+import { parseIssue, parsePull } from "@/lib/link";
 import type { Summary } from "@/lib/run";
 import FindBug from "./FindBug";
 
@@ -28,10 +28,10 @@ export default function IssueForm({ runs, examples }: { runs: Run[]; examples: R
     if (busy) return;
     setClosed(false);
     const issue = parseIssue(url);
-    if (!issue) return setNote("That is not an issue link. It should look like github.com/owner/repo/issues/123.");
-    const known = runs.find((r) => r.repo.toLowerCase() === issue.repo.toLowerCase() && r.number === issue.number);
+    if (!issue && !parsePull(url)) return setNote("That is not an issue or pull request link. It should look like github.com/owner/repo/issues/123.");
+    const known = issue && runs.find((r) => r.repo.toLowerCase() === issue.repo.toLowerCase() && r.number === issue.number);
     if (known) return router.push(`/runs/${known.id}`);
-    setBusy(true); setNote("Looking at the issue.");
+    setBusy(true); setNote(issue ? "Looking at the issue." : "Looking at the pull request.");
     try {
       let key = "";
       try { key = localStorage.getItem(KEY) ?? ""; } catch { /* private browsing */ }
@@ -52,7 +52,7 @@ export default function IssueForm({ runs, examples }: { runs: Run[]; examples: R
       <div className="ask-row">
         <input id="issue" type="url" inputMode="url" autoComplete="off" spellCheck={false} value={url} aria-describedby="issue-note issue-help"
           placeholder="Paste a GitHub issue link" onChange={(e) => { setUrl(e.target.value); setNote(""); }} />
-        <button type="submit" aria-disabled={busy}>{busy ? "Starting" : "Fix this bug"}</button>
+        <button type="submit" aria-disabled={busy}>{busy ? "Starting" : parsePull(url) ? "Check this fix" : "Fix this bug"}</button>
       </div>
       <div id="issue-note" role="status" className="ask-note">
         {note && <p>{note}{closed && <> Meanwhile, you can <a href="#runs">watch a recorded one</a>.</>}</p>}
@@ -61,6 +61,7 @@ export default function IssueForm({ runs, examples }: { runs: Run[]; examples: R
         Small Python projects work best. It takes minutes, and not every bug gets fixed.
         {" "}See a finished one: {examples.map((r, i) => <span key={r.id}>{i > 0 && ", "}<Link href={`/runs/${r.id}`}>{r.repo.split("/")[1]} #{r.number}</Link></span>)}
       </p>
+      <p className="eg">Paste a pull request link instead to check somebody else&apos;s fix. That part is an experiment.</p>
       <FindBug onPick={pick} />
     </form>
   );

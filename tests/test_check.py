@@ -260,3 +260,11 @@ def test_a_review_can_correct_a_test_but_not_disarm_it(work):
         llm = Script(("write_test", {"code": GUESS}))
         llm.review = review
         assert check(ISSUE, fix, work, llm, lambda _: None)["exams"][0].test == kept
+
+
+def test_a_check_lists_what_else_the_fix_changes(work):
+    greedy = patch(work, GOOD, ("        return items[-1]", "        return items[-1] or default"))
+    got, _, _ = judge(work, greedy, TEST, OTHER)
+    assert got.verdict == "holds"  # it informs the reader, and never alters the verdict
+    assert got.tried and got.changed
+    assert all(c["before"] != c["after"] for c in got.changes)

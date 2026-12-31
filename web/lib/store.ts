@@ -20,6 +20,8 @@ function tables() {
       sql`create table if not exists events (run text not null references runs(id) on delete cascade, n int not null, data text not null, primary key (run, n))`,
       // The database itself refuses a second run while one is going.
       sql`create unique index if not exists one_at_a_time on runs ((true)) where status = 'running'`,
+      // For a check of somebody's fix: the pull request, and the commit it was at.
+      sql`alter table runs add column if not exists pull int, add column if not exists head text`,
       sql`create index if not exists runs_by_issue on runs (lower(repo), number)`,
       sql`create index if not exists runs_by_start on runs (started)`,
     ]);
@@ -44,7 +46,14 @@ export async function findRun(repo: string, number: number): Promise<string | nu
   await tables();
   const sql = db();
   await closeLost(sql);
-  const rows = await sql`select id from runs where lower(repo) = lower(${repo}) and number = ${number} and status <> 'failed' order by started desc limit 1`;
+  const rows = await sql`select id from runs where lower(repo) = lower(${repo}) and number = ${number} and pull is null and status <> 'failed' order by started desc limit 1`;
+  return rows[0]?.id ?? null;
+}
+
+/** A check of the same pull request, at the same commit when one is given. */
+export async function findCheck(repo: string, pull: number, head: string | null = null): Promise<string | null> {
+  await tables();
+  const rows = await db()`select id from runs where lower(repo) = lower(${repo}) and pull = ${pull} and (${head}::text is null or head = ${head}) and status <> 'failed' order by started desc limit 1`;
   return rows[0]?.id ?? null;
 }
 
@@ -57,7 +66,7 @@ export async function lastDay(): Promise<Past[]> {
 /** Null when somebody else's run started a moment earlier. */
 export async function addRun(issue: Issue, visitor: string): Promise<string | null> {
   const id = randomBytes(9).toString("base64url");
-  const rows = await db()`insert into runs (id, repo, number, issue, visitor, status) values (${id}, ${issue.repo}, ${issue.number}, ${JSON.stringify(issue)}, ${visitor}, 'running') on conflict do nothing returning id`;
+  const rows = await db()`insert into runs (id, repo, number, issue, visitor, status, pull, head) values (${id}, ${issue.repo}, ${issue.number}, ${JSON.stringify(issue)}, ${visitor}, 'running', ${issue.pull?.number ?? null}, ${issue.pull?.head ?? null}) on conflict do nothing returning id`;
   return rows[0]?.id ?? null;
 }
 

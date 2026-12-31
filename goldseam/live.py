@@ -19,7 +19,7 @@ import httpx
 from .agent import Limits
 from .github import Issue
 from .llm import LLM, PROVIDERS
-from .runner import repair
+from .runner import inspect, repair
 
 ATTEMPT_SECONDS = 720  # three attempts and the preparation have to fit in the sandbox's 45 minutes
 FLUSH_SECONDS = 1.5
@@ -97,18 +97,32 @@ def ending(run: dict) -> dict:
     return {"run": {k: run[k] for k in ("model", "usage", "outcome")}}
 
 
+def ending_check(run: dict) -> dict:
+    """The same for a check of somebody else's fix."""
+    report = run["reports"]["fix"]
+    if report["verdict"] in ("error", "unclear") and any("limit is used up" in e["reason"] for e in run["exams"]):
+        return {"problem": "limit"}
+    if report["verdict"] == "error":
+        return {"problem": "error", "detail": report["reason"][:300]}
+    return {"run": {"model": run["model"], "check": report | {"baseline_passed": run["baseline_passed"]}}}
+
+
+def examine(issue: Issue, patch: str, report: Reporter, provider: str = "groq", look: Callable = inspect) -> None:
+    _guard(report, lambda llm, second: ending_check(
+        look(issue, {"fix": patch}, llm, "vercel", limits_for(provider), report.add, second=second)
+    ), provider)  # fmt: skip
+
+
 def work(issue: Issue, report: Reporter, provider: str = "groq", mend: Callable[..., dict] = repair) -> None:
+    _guard(report, lambda llm, second: ending(
+        mend(issue, llm, "vercel", limits_for(provider), report.add, second=second)
+    ), provider)  # fmt: skip
+
+
+def _guard(report: Reporter, job: Callable[[LLM, LLM | None], dict], provider: str) -> None:
     try:
         other = PROVIDERS[provider].second_model
-        run = mend(
-            issue,
-            LLM(provider),
-            "vercel",
-            limits_for(provider),
-            report.add,
-            second=LLM(provider, other) if other else None,
-        )
-        end = ending(run)
+        end = job(LLM(provider), LLM(provider, other) if other else None)
     except Exception as exc:  # noqa: BLE001 - whatever happened, the visitor is told and the run is closed
         print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
         end = {"problem": "error"}
@@ -122,7 +136,11 @@ def _out_of_time(*_: object) -> None:
 def main() -> None:
     signal.signal(signal.SIGTERM, _out_of_time)
     report = Reporter(os.environ["RUN_URL"], os.environ["RUN_TOKEN"])
-    work(Issue(**json.loads(os.environ["RUN_ISSUE"])), report)
+    issue = Issue(**json.loads(os.environ["RUN_ISSUE"]))
+    if patch := os.environ.get("RUN_PATCH"):
+        examine(issue, patch, report)
+    else:
+        work(issue, report)
 
 
 if __name__ == "__main__":
