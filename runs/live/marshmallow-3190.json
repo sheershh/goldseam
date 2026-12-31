@@ -1,0 +1,109 @@
+{
+ "issue": {
+  "repo": "marshmallow-code/marshmallow",
+  "number": 3190,
+  "title": "unknown=INCLUDE silently overwrites a deserialized data_key field when payload also contains the attribute name",
+  "body": "### Summary\nWhen a `Schema` field uses `data_key` and `unknown=INCLUDE` is enabled, an input payload containing both the `data_key` and the Python attribute name causes the raw unknown value to silently overwrite the already-deserialized field value.\n\n### Minimal reproducer (tested on commit `af53a62edab7`)\n```python\nfrom marshmallow import INCLUDE, Schema, fields\n\nclass S(Schema):\n    a = fields.Int(data_key=\"x\")\n\nschema = S(unknown=INCLUDE)\nprint(schema.load({\"x\": \"3\", \"a\": 999}))\n# Expected: {'a': 3} (or an explicit collision error)\n# Actual:   {'a': 999}\n```\n\n### Cause\nIn `src/marshmallow/schema.py` (`Schema._deserialize`, lines 689–698):\n1. The field loop deserializes `\"x\": \"3\"` and writes `3` to `ret_d[\"a\"]` via `set_value(ret_d, key, value)`.\n2. The `unknown != EXCLUDE` loop builds `fields` from `data_key` values (`{\"x\"}`), so `\"a\"` is treated as an unknown key and `ret_d[key] = value` overwrites `ret_d[\"a\"]` with the raw unvalidated value `999`.\n\n### Possible fix\nGuard the `INCLUDE` assignment so an unknown key does not clobber an already-populated destination key (or document/raise on collision if preferred):\n```python\nif unknown == INCLUDE:\n    if key not in ret_d:\n        ret_d[key] = value\n```\n",
+  "url": "https://github.com/marshmallow-code/marshmallow/issues/3190",
+  "base": "af53a62edab7ae500662c3fcd0d624c8cb1dbfca",
+  "state": "open"
+ },
+ "model": "openai/gpt-oss-120b",
+ "usage": {
+  "openai/gpt-oss-120b": {
+   "tokens_in": 19705,
+   "tokens_out": 868,
+   "tokens_cached": 4608,
+   "calls": 7,
+   "waited": 95.7,
+   "thinking": 3
+  },
+  "openai/gpt-oss-20b": {
+   "tokens_in": 33444,
+   "tokens_out": 3270,
+   "tokens_cached": 21504,
+   "calls": 11,
+   "waited": 286,
+   "thinking": 6.3
+  }
+ },
+ "outcome": {
+  "verdict": "verified",
+  "reason": "The fix passes every check, and also passes a test written by a separate attempt.",
+  "patch": "diff --git a/src/marshmallow/schema.py b/src/marshmallow/schema.py\nindex f68da9d..5854ffe 100644\n--- a/src/marshmallow/schema.py\n+++ b/src/marshmallow/schema.py\n@@ -695,7 +695,8 @@ class Schema(metaclass=SchemaMeta):\n                 for key in set(data) - fields:\n                     value = data[key]\n                     if unknown == INCLUDE:\n-                        ret_d[key] = value\n+                        if key not in ret_d:\n+                            ret_d[key] = value\n                     elif unknown == RAISE:\n                         error_store.store_error(\n                             [self.error_messages[\"unknown\"]],\n",
+  "test": "import pytest\nfrom marshmallow import INCLUDE, Schema, fields\n\nclass S(Schema):\n    a = fields.Int(data_key=\"x\")\n\nschema = S(unknown=INCLUDE)\n\ndef test_collision():\n    # The 'x' key maps to field 'a'; raw 'a' should not overwrite.\n    assert schema.load({\"x\": \"3\", \"a\": 999}) == {\"a\": 3}\n",
+  "summary": "The bug occurred because when `unknown=INCLUDE` the schema unconditionally copied any extra key from the raw input into the output dict, so if the same key already existed (e.g., from a field that uses `data_key` to map a different input name), the new value overwrote the deserialized one. The patch adds a guard that only inserts the unknown key when it isn’t already present in `ret_d`, preserving the existing field value.",
+  "winner": 2,
+  "attempts": [
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/src/marshmallow/schema.py b/src/marshmallow/schema.py\nindex f68da9d..2f2bb77 100644\n--- a/src/marshmallow/schema.py\n+++ b/src/marshmallow/schema.py\n@@ -695,7 +695,9 @@ class Schema(metaclass=SchemaMeta):\n                 for key in set(data) - fields:\n                     value = data[key]\n                     if unknown == INCLUDE:\n-                        ret_d[key] = value\n+                        # Only include unknown fields that haven't been set by a known field\n+                        if key not in ret_d:\n+                            ret_d[key] = value\n                     elif unknown == RAISE:\n                         error_store.store_error(\n                             [self.error_messages[\"unknown\"]],\n",
+    "test": "import pytest\nfrom marshmallow import Schema, fields, INCLUDE\n\nclass S(Schema):\n    a = fields.Int(data_key=\"x\")\n\n\ndef test_unknown_include_collision_overwrites():\n    schema = S(unknown=INCLUDE)\n    result = schema.load({\"x\": \"3\", \"a\": 999})\n    # Expected that the deserialized value from 'x' is used, not the raw 'a'\n    assert result == {\"a\": 3}\n",
+    "evidence": "AssertionError: assert {'a': 999} == {'a': 3}\n  \n  Differing items:\n  {'a': 999} != {'a': 3}\n  Use -v to get more diff\ntest_goldseam_repro.py:12: in test_unknown_include_collision_overwrites\n    assert result == {\"a\": 3}\nE   AssertionError: assert {'a': 999} == {'a': 3}\nE     \nE     Differing items:\nE     {'a': 999} != {'a': 3}\nE     Use -v to get more diff",
+    "steps": 6,
+    "seconds": 102.8,
+    "n": 1,
+    "model": "openai/gpt-oss-120b",
+    "judge": null
+   },
+   {
+    "verdict": "verified",
+    "reason": "The bug was reproduced, and the fix passes every check.",
+    "patch": "diff --git a/src/marshmallow/schema.py b/src/marshmallow/schema.py\nindex f68da9d..5854ffe 100644\n--- a/src/marshmallow/schema.py\n+++ b/src/marshmallow/schema.py\n@@ -695,7 +695,8 @@ class Schema(metaclass=SchemaMeta):\n                 for key in set(data) - fields:\n                     value = data[key]\n                     if unknown == INCLUDE:\n-                        ret_d[key] = value\n+                        if key not in ret_d:\n+                            ret_d[key] = value\n                     elif unknown == RAISE:\n                         error_store.store_error(\n                             [self.error_messages[\"unknown\"]],\n",
+    "test": "import pytest\nfrom marshmallow import INCLUDE, Schema, fields\n\nclass S(Schema):\n    a = fields.Int(data_key=\"x\")\n\nschema = S(unknown=INCLUDE)\n\ndef test_collision():\n    # The 'x' key maps to field 'a'; raw 'a' should not overwrite.\n    assert schema.load({\"x\": \"3\", \"a\": 999}) == {\"a\": 3}\n",
+    "evidence": "AssertionError: assert {'a': 999} == {'a': 3}\n  \n  Differing items:\n  {'a': 999} != {'a': 3}\n  Use -v to get more diff\ntest_goldseam_repro.py:11: in test_collision\n    assert schema.load({\"x\": \"3\", \"a\": 999}) == {\"a\": 3}\nE   AssertionError: assert {'a': 999} == {'a': 3}\nE     \nE     Differing items:\nE     {'a': 999} != {'a': 3}\nE     Use -v to get more diff",
+    "steps": 11,
+    "seconds": 300.3,
+    "n": 2,
+    "model": "openai/gpt-oss-20b",
+    "judge": null
+   }
+  ],
+  "steps": 17,
+  "seconds": 421.3,
+  "tokens_in": 53149,
+  "tokens_out": 4138,
+  "baseline_passed": 1196,
+  "tried": 1014,
+  "changes": [
+   {
+    "call": "<S(many=False)>.load({'a': 0}, many=None, partial=1, unknown=None)",
+    "before": "{'a': 0}",
+    "after": "{'a': <marshmallow.missing>}",
+    "shape": "Schema.load(S, dict, NoneType, int, NoneType)"
+   },
+   {
+    "call": "<S(many=False)>.load({'a': 1}, many=None, partial='', unknown=None)",
+    "before": "{'a': 1}",
+    "after": "{'a': <marshmallow.missing>}",
+    "shape": "Schema.load(S, dict, NoneType, str, NoneType)"
+   },
+   {
+    "call": "<S(many=False)>.load({'a': 1}, many=None, partial=None, unknown=None)",
+    "before": "{'a': 1}",
+    "after": "{'a': <marshmallow.missing>}",
+    "shape": "Schema.load(S, dict, NoneType, NoneType, NoneType)"
+   },
+   {
+    "call": "<S(many=False)>.load({'a': 999}, many=0, partial=1, unknown=None)",
+    "before": "{'a': 999}",
+    "after": "{'a': <marshmallow.missing>}",
+    "shape": "Schema.load(S, dict, int, int, NoneType)"
+   },
+   {
+    "call": "<S(many=False)>.load({'a': 999}, many='', partial=0, unknown=None)",
+    "before": "{'a': 999}",
+    "after": "{'a': <marshmallow.missing>}",
+    "shape": "Schema.load(S, dict, str, int, NoneType)"
+   },
+   {
+    "call": "<S(many=False)>.load({'a': 0}, many=0, partial=None, unknown=None)",
+    "before": "{'a': 0}",
+    "after": "{'a': <marshmallow.missing>}",
+    "shape": "Schema.load(S, dict, int, NoneType, NoneType)"
+   }
+  ],
+  "changed": 224
+ }
+}

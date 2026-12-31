@@ -169,3 +169,18 @@ def test_running_out_of_time_keeps_the_calls_already_made(work):
     part = near.observe()
     assert 0 < len(part) < len(whole) and part == whole[: len(part)]
     assert near.compare(fix).tried
+
+
+def test_a_marker_object_is_saved_by_name_so_the_library_still_recognises_it(monkeypatch):
+    import sys
+    import types
+
+    class Missing:
+        pass
+
+    module = types.ModuleType("markers")
+    module.missing, module.is_missing = Missing(), lambda value: value is module.missing
+    monkeypatch.setitem(sys.modules, "markers", module)
+    call = {"module": "markers", "name": "is_missing", "args": [["value", module.missing]], "more": [], "named": {}}
+    assert probe.load(probe.dump(call))["args"][0][1] is module.missing
+    assert probe.attempt(probe.dump(call))[1:3] == ["value", "True"]

@@ -67,6 +67,59 @@ def _reads(node):
     return plain | {n.attr for n in ast.walk(node) if isinstance(n, ast.Attribute)}
 
 
+# Saving arguments
+
+PLAIN = (type(None), *LITERAL, type, type(ast), type(_start))
+
+
+class Names:
+    """Objects that a module keeps under a name, such as a marker for "no value".
+
+    A library recognises those by identity, so they are saved by name. A copy would not be recognised.
+    """
+
+    def __init__(self):
+        self.known, self.modules = {}, 0
+
+    def of(self, value):
+        if isinstance(value, PLAIN):
+            return None
+        if len(sys.modules) != self.modules:
+            self.modules = len(sys.modules)
+            for module, at in list(sys.modules.items()):
+                for name, held in list(getattr(at, "__dict__", {}).items()):
+                    if not isinstance(held, PLAIN):
+                        self.known.setdefault(id(held), (module, name))
+        found = self.known.get(id(value))
+        # The object may have gone since, and its number may have been given to another one.
+        return found if found and getattr(sys.modules.get(found[0]), found[1], None) is value else None
+
+
+NAMES = Names()
+
+
+class Saver(pickle.Pickler):
+    def persistent_id(self, value):
+        return NAMES.of(value)
+
+
+class Loader(pickle.Unpickler):
+    def persistent_load(self, found):
+        module, name = found
+        __import__(module)
+        return getattr(sys.modules[module], name)
+
+
+def dump(call):
+    out = io.BytesIO()
+    Saver(out).dump(call)
+    return out.getvalue()
+
+
+def load(blob):
+    return Loader(io.BytesIO(blob)).load()
+
+
 # Watching the tests
 
 
@@ -151,7 +204,7 @@ class Recorder:
         first = names[0] if names else ""
         if "." in code.co_qualname and (first == "cls" or code.co_name == "__init__"):
             call["args"] = call["args"][1:]
-        blob = pickle.dumps(call)
+        blob = dump(call)
         if len(blob) > 20_000:
             return False
         kept = self.calls.setdefault((call["module"], call["name"]), {})
@@ -247,10 +300,10 @@ def vary(calls):
         key = keys[turn % len(keys)]
         # Building on earlier variations reaches combinations that a single nudge cannot.
         base = rng.choice(grown[key] if grown[key] and rng.random() < 0.6 else seeds[key])
-        call, other = pickle.loads(base), pickle.loads(rng.choice(seeds[key]))
+        call, other = load(base), load(rng.choice(seeds[key]))
         for _ in range(rng.choice([1, 1, 2])):
             _nudge(call, other, rng)
-        blob = pickle.dumps(call)
+        blob = dump(call)
         if len(blob) < 20_000 and put(blob):
             grown[key].append(blob)
     return inputs
@@ -258,7 +311,7 @@ def vary(calls):
 
 def _loads(blob):
     try:
-        return pickle.loads(blob)
+        return load(blob)
     except Exception:  # noqa: BLE001 - for example a class that only exists inside a test
         return None
 
@@ -369,7 +422,7 @@ def attempt(blob):
     # It repeats, because the code being called may catch the first one.
     signal.setitimer(signal.ITIMER_REAL, CALL_SECONDS, 0.2)
     try:
-        call = pickle.loads(blob)
+        call = load(blob)
         text, kind = label(call)[:1500], shape(call)
         try:
             values = [v for _, v in call["args"]]
