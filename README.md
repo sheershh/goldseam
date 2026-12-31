@@ -55,7 +55,13 @@ How to read these numbers:
 
 Every step of every run is in [`runs/`](runs), and the table above is generated from those files.
 
-## Run it
+## Use it in the browser
+
+Open [goldseam.vercel.app](https://goldseam.vercel.app) and paste the link of an issue from a small public Python project. You can watch the repair happen, or close the tab and come back to the same address for the result. There is nothing to install.
+
+It runs on free plans, so it takes one bug at a time and a few a day. Each run uses two sandboxes. One holds the keys and runs only Goldseam's own code. The project's code runs in the other, which has no keys, and loses its network before any test is run.
+
+## Run it yourself
 
 You need [uv](https://docs.astral.sh/uv/), Docker, and a model behind a chat-completions endpoint that supports tool calls. The default is a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server on port 8091. A 20B model needs about 16 GB of memory.
 
@@ -69,8 +75,6 @@ uv run goldseam --sandbox docker --model gpt-oss-20b fix https://github.com/owne
 `--provider gemini`, `groq` or `openrouter` uses a hosted model instead, with the key in `GEMINI_API_KEY`, `GROQ_API_KEY` or `OPENROUTER_API_KEY`. The benchmark above used gpt-oss-20b on its own. On Groq's free plan, where gpt-oss-120b and gpt-oss-20b each make an attempt, a small trial on five of the easier bugs fixed 3 and claimed 4 (`runs/groq-v2`). An earlier trial (`runs/groq-v1`) fixed 1 of the 5 because of a bug in how Goldseam read line numbers.
 
 To rerun the benchmark for free, fork the repository and start the `bench` workflow.
-
-To follow a run live in the browser, run `uv run goldseam --sandbox docker serve`, then `GOLDSEAM_API=http://127.0.0.1:8000 npm run dev` in `web/`.
 
 ## Check somebody else's fix (experimental)
 

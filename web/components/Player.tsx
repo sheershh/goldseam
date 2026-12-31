@@ -106,7 +106,7 @@ export default function Player({ run, live = false }: { run: Run; live?: boolean
           onChange={(e) => { setPlaying(false); setAt(Number(e.target.value)); }} />
         <span>{clock(current.e.t)} of {clock(total)}</span>
       </div>
-      {!live && <p className="back"><Link href="/#runs">All runs</Link></p>}
+      {!live && run.steps !== undefined && <p className="back"><Link href="/#runs">All runs</Link></p>}
     </section>
   );
 }

@@ -1,37 +1,120 @@
 "use client";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
-import type { Run, RunEvent } from "@/lib/run";
+import { useEffect, useMemo, useState } from "react";
+import { answer, PHASES, phaseOf, proof, trouble, type LiveRun } from "@/lib/result";
+import { clock, type Run, type RunEvent } from "@/lib/run";
+import { Code, Diff } from "./Code";
 import Player from "./Player";
+import Prose from "./Prose";
 
-/** Follows a run as it happens. Uses the same player as the recordings, so both tell the same story. */
-export default function Live() {
-  const issue = useSearchParams().get("issue") ?? "";
+/** Follows a run as it happens, and stays as its result page afterwards. */
+export default function Live({ id }: { id: string }) {
+  const [run, setRun] = useState<LiveRun | null>(null);
   const [events, setEvents] = useState<RunEvent[]>([]);
   const [error, setError] = useState("");
+  const [seconds, setSeconds] = useState(0);
+
   useEffect(() => {
-    if (!issue) { setError("No issue was given. Start from the front page."); return; }
-    const source = new EventSource(`/api/live?issue=${encodeURIComponent(issue)}`);
-    source.onmessage = (m) => {
-      const e = JSON.parse(m.data);
-      if (e.kind === "problem") { setError(e.text); source.close(); return; }
-      setEvents((all) => [...all, e]);
-      if (e.kind === "verdict") source.close();
-    };
-    source.onerror = () => { source.close(); setError((now) => now || "The connection to the agent was lost. Check that goldseam serve is running, then reload."); };
-    return () => source.close();
-  }, [issue]);
-  const first = events[0] as (RunEvent & { repo?: string; number?: number; title?: string; body?: string; url?: string }) | undefined;
-  const end = events.find((e) => e.kind === "verdict");
-  const run = first && ({
-    id: `${first.repo}-${first.number}`, repo: first.repo, number: first.number, title: first.title, body: first.body, url: first.url,
-    verdict: end?.verdict ?? "unproven", judge: null, events,
-  } as unknown as Run);
+    let timer: ReturnType<typeof setTimeout>, over = false, misses = 0;
+    const all: RunEvent[] = [];
+    async function look() {
+      try {
+        const res = await fetch(`/api/runs/${id}?after=${all.length - 1}`);
+        if (over) return;
+        if (res.status === 404) return setError("There is no repair at this address.");
+        if (!res.ok) throw new Error(String(res.status));
+        const next: LiveRun = await res.json();
+        if (over) return;
+        misses = 0; setError("");
+        if (next.events.length) { all.push(...next.events); setEvents([...all]); }
+        setRun(next); setSeconds(next.seconds);
+        if (next.more) return void look();
+        if (next.status !== "running") return;
+      } catch {
+        if (++misses > 2) setError("The connection was lost. Trying again.");
+      }
+      if (!over) timer = setTimeout(look, document.hidden ? 15_000 : 3000);
+    }
+    look();
+    return () => { over = true; clearTimeout(timer); };
+  }, [id]);
+
+  const running = run?.status === "running";
+  useEffect(() => {
+    if (!running) return;
+    const tick = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(tick);
+  }, [running]);
+
+  const outcome = run?.result?.outcome;
+  const shown = useMemo(() => run && events.length > 0 ? ({
+    id: `${run.issue.repo}-${run.issue.number}`, ...run.issue, verdict: outcome?.verdict ?? "unproven", judge: null, events, etch: [],
+  } as unknown as Run) : null, [run, events, outcome]);
+
+  if (!run) return <div className="run-head"><h1>{error || "Opening the repair"}</h1></div>;
+  const { issue } = run, phase = phaseOf(events), a = outcome && answer(outcome);
   return (
     <>
-      <div className="run-head"><h1>{first?.title ?? "Fetching the issue"}</h1>{first && <p><a href={first.url}>{first.repo} #{first.number}</a></p>}</div>
-      {error && <p className="wrap" role="alert">{error}</p>}
-      {run && <Player run={run} live />}
+      <div className="run-head">
+        <h1>{issue.title}</h1>
+        <p><a href={issue.url}>{issue.repo} #{issue.number}</a></p>
+        {running && (
+          <div className="going">
+            <ol className="phases" aria-label="Progress">
+              {PHASES.map((name, i) => <li key={name} className={i < phase ? "past" : undefined} aria-current={i === phase ? "step" : undefined}>{name}</li>)}
+            </ol>
+            <p>{clock(seconds)} so far. Most take 5 to 15 minutes, and 40 at the most. You can close this tab: the result will be at this address.</p>
+          </div>
+        )}
+        <p role="status" className="sr">{running ? `Now: ${PHASES[phase]}` : a ? a.title : trouble(run.problem)}</p>
+        {error && <p role="alert">{error}</p>}
+      </div>
+      {!running && (
+        <section className="result" aria-labelledby="answer">
+          {outcome && a ? (
+            <>
+              <div>
+                <h2 id="answer" className={a.good ? "good" : undefined}>{a.title}</h2>
+                {a.text && <p>{a.text}</p>}
+                {outcome.summary && <Prose text={outcome.summary} />}
+                {outcome.patch && <><h3>What was checked</h3><ul>{proof(outcome, events).map((line) => <li key={line}>{line}</li>)}</ul></>}
+                {outcome.patch && <p className="care"><strong>Read the change before you use it.</strong> In our small trial, one of four fixes that passed these checks was still wrong.</p>}
+                <p className="aside">It took {clock(run.seconds)}. Nothing was posted to GitHub.</p>
+              </div>
+              <div>
+                {outcome.patch && <Patch text={outcome.patch} name={`${issue.repo.split("/")[1]}-${issue.number}.patch`} />}
+                {outcome.test && <details open={!outcome.patch}><summary>The test that shows the bug</summary><Code text={outcome.test} /></details>}
+              </div>
+            </>
+          ) : (
+            <div><h2 id="answer">Stopped before it finished</h2><p>{trouble(run.problem)}</p></div>
+          )}
+        </section>
+      )}
+      {shown && <>{!running && <h2 className="how">How it went</h2>}<Player run={shown} live={running} /></>}
     </>
+  );
+}
+
+function Patch({ text, name }: { text: string; name: string }) {
+  const [said, setSaid] = useState("");
+  async function copy() {
+    try { await navigator.clipboard.writeText(text); setSaid("Copied"); } catch { setSaid("Your browser blocked copying. Use Download."); }
+  }
+  function download() {
+    const url = URL.createObjectURL(new Blob([text], { type: "text/x-patch" }));
+    Object.assign(document.createElement("a"), { href: url, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return (
+    <figure>
+      <figcaption>The fix</figcaption>
+      <Diff text={text} />
+      <div className="take">
+        <button type="button" onClick={copy}>Copy the fix</button>
+        <button type="button" onClick={download}>Download the fix</button>
+        <span role="status">{said}</span>
+      </div>
+      <p className="aside">To apply it, run <code>git apply {name}</code> in the project&apos;s folder.</p>
+    </figure>
   );
 }
