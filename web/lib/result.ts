@@ -81,3 +81,9 @@ export const READ_BY_HAND: Record<string, string> = {
   "fBfAKLS-Bk3N":
     "We read this one by hand, and it should not be used as it is. It fixes the bug that was reported, but it also drops repeated separators when the separator is not None, which worked before. No test in the project covers that case.",
 };
+
+/** Side effect lists that were our own mistake. The list is replaced by the reason, and the recorded steps stay as they were. */
+export const LIST_WITHDRAWN: Record<string, string> = {
+  "VF5to9LL0k8J":
+    "This page first listed 224 changed answers, and the examples it showed were not real. That was a fault in Goldseam and not in this fix: it handed the library a copy of a marker object that the library only recognises in the original. With that corrected, the changes we could repeat were all the bug itself being fixed.",
+};

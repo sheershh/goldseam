@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { answer, beside, CHECK_PHASES, checked, checkPhaseOf, PHASES, phaseOf, proof, READ_BY_HAND, trouble, type Beside, type Check, type LiveRun } from "@/lib/result";
+import { answer, beside, CHECK_PHASES, checked, checkPhaseOf, LIST_WITHDRAWN, PHASES, phaseOf, proof, READ_BY_HAND, trouble, type Beside, type Check, type LiveRun } from "@/lib/result";
 import { clock, type Run, type RunEvent } from "@/lib/run";
 import { Code, Diff } from "./Code";
 import Player from "./Player";
@@ -78,7 +78,7 @@ export default function Live({ id }: { id: string }) {
                 {a.text && <p>{a.text}</p>}
                 {outcome.summary && <Prose text={outcome.summary} />}
                 {outcome.patch && <><h3>What was checked</h3><ul>{proof(outcome, events).map((line) => <li key={line}>{line}</li>)}</ul></>}
-                {outcome.patch && <WhatElse found={outcome} />}
+                {outcome.patch && (LIST_WITHDRAWN[id] ? <><h3>What else it changes</h3><p>{LIST_WITHDRAWN[id]}</p></> : <WhatElse found={outcome} />)}
                 {outcome.patch && <p className="care"><strong>Read the change before you use it.</strong> These checks can miss things: in our small trial, one of four fixes that passed them was still wrong.</p>}
                 <p className="aside">It took {clock(run.seconds)}. Nothing was posted to GitHub.</p>
               </div>

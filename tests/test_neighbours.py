@@ -169,3 +169,31 @@ def test_running_out_of_time_keeps_the_calls_already_made(work):
     part = near.observe()
     assert 0 < len(part) < len(whole) and part == whole[: len(part)]
     assert near.compare(fix).tried
+
+
+def test_a_marker_object_is_saved_by_name_so_the_library_still_recognises_it(monkeypatch):
+    import sys
+    import types
+
+    class Missing:
+        def __len__(self):
+            return 0
+
+    module = types.ModuleType("markers")
+    module.missing, module.is_missing = Missing(), lambda value: value is module.missing
+    # A test that imported the marker is registered first.
+    monkeypatch.setitem(sys.modules, "test_markers", types.SimpleNamespace(missing=module.missing))
+    monkeypatch.setitem(sys.modules, "markers", module)
+    assert probe.Names().of(module.missing) == ("markers", "missing")
+    call = {"module": "markers", "name": "is_missing", "args": [["value", module.missing]], "more": [], "named": {}}
+    assert probe.load(probe.dump(call))["args"][0][1] is module.missing
+    assert probe.attempt(probe.dump(call))[1:3] == ["value", "True"]
+
+
+def test_only_objects_that_hold_nothing_are_saved_by_name():
+    import collections
+    import types
+
+    holder = types.SimpleNamespace(a=1)
+    assert probe._empty(object())
+    assert not any(map(probe._empty, [holder, collections.deque(), collections.OrderedDict(), collections.Counter()]))

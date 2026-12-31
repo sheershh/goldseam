@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [boltons-942, cachetools-440, dateutil-1157, humanize-333, inflect-242, more-itertools-1308, more-itertools-1358, more-itertools-1374, parse-274, prettytable-474, python-dotenv-699, soupsieve-314, soupsieve-338, tomlkit-727, tomlkit-743, werkzeug-3356]
+        case: [boltons-942, marshmallow-3190, cachetools-440, dateutil-1157, humanize-333, inflect-242, more-itertools-1308, more-itertools-1358, more-itertools-1374, parse-274, prettytable-474, python-dotenv-699, soupsieve-314, soupsieve-338, tomlkit-727, tomlkit-743, werkzeug-3356]
     env:
       CASE: ${{ matrix.case }}
     steps:
