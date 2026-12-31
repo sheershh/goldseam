@@ -2,8 +2,6 @@
 name: compare
 on:
   workflow_dispatch:
-  push:
-    branches: [one-of-a-kind]
 permissions:
   contents: read
 jobs:

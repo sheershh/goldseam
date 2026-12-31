@@ -85,5 +85,5 @@ export const READ_BY_HAND: Record<string, string> = {
 /** Side effect lists that were our own mistake. The list is replaced by the reason, and the recorded steps stay as they were. */
 export const LIST_WITHDRAWN: Record<string, string> = {
   "VF5to9LL0k8J":
-    "This page first listed 224 side effects. That was a fault in Goldseam and not in this fix: it handed the library a copy of a marker object that the library only recognises in the original. The fault has since been corrected.",
+    "This page first listed 224 changed answers, and the examples it showed were not real. That was a fault in Goldseam and not in this fix: it handed the library a copy of a marker object that the library only recognises in the original. With that corrected, the changes we could repeat were all the bug itself being fixed.",
 };
