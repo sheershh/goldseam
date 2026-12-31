@@ -36,6 +36,8 @@ main { position: relative; z-index: 2; }
 .ask input::placeholder { color: #b4c0b0; } .ask input:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
 .ask button { border: 0; border-radius: 999px; background: var(--leaf); color: #1d1402; font-weight: 650; padding: .7rem 1.35rem; white-space: nowrap; }
 .ask button:hover { background: #ecd193; }
+.ask .find { margin-top: .6rem; } .find ul { list-style: none; padding: 0; margin: 0; } .find li { display: flex; gap: 1rem; align-items: center; justify-content: space-between; padding: .7rem 0; border-top: 1px solid #1c4436; } .find li > div { min-width: 0; overflow-wrap: anywhere; } .find p { margin: .2rem 0 0; font-size: .9375rem; color: var(--ash); } .find li button { padding: .5rem 1rem; font-size: .9375rem; }
+.ask .find .plain { background: none; color: inherit; padding: .35rem 0; border-radius: 4px; font-weight: 500; text-decoration: underline; text-underline-offset: .2em; } .ask .find .plain:hover { color: var(--leaf); background: none; }
 .ask-note:not(:empty) { margin-top: .8rem; } .ask [aria-disabled="true"] { opacity: .7; cursor: default; }
 .strike { margin-top: 1.4rem; display: flex; align-items: center; flex-wrap: wrap; gap: .8rem 1.2rem; }
 .strike button, .shut button, .walk-top button { border: 1px solid var(--leaf); border-radius: 999px; background: none; color: var(--leaf); font-weight: 600; padding: .6rem 1.3rem; } .strike button { min-width: 9.8rem; } :is(.strike, .shut, .walk-top) button:hover { background: rgb(223 189 116 / .14); }

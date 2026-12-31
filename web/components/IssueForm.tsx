@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { parseIssue } from "@/lib/link";
 import type { Summary } from "@/lib/run";
+import FindBug from "./FindBug";
 
 type Run = Pick<Summary, "id" | "repo" | "number">;
 const KEY = "goldseam-owner";
@@ -41,6 +42,10 @@ export default function IssueForm({ runs, examples }: { runs: Run[]; examples: R
     } catch { setNote("The site could not be reached. Check your connection and try again."); }
     setBusy(false);
   }
+  function pick(link: string) {
+    setUrl(link); setClosed(false); setNote("Ready. Press Fix this bug to start.");
+    document.getElementById("issue")?.focus();
+  }
   return (
     <form className="ask" onSubmit={submit} noValidate>
       <label htmlFor="issue">Try it on a bug</label>
@@ -56,6 +61,7 @@ export default function IssueForm({ runs, examples }: { runs: Run[]; examples: R
         Small Python projects work best. It takes minutes, and not every bug gets fixed.
         {" "}See a finished one: {examples.map((r, i) => <span key={r.id}>{i > 0 && ", "}<Link href={`/runs/${r.id}`}>{r.repo.split("/")[1]} #{r.number}</Link></span>)}
       </p>
+      <FindBug onPick={pick} />
     </form>
   );
 }
