@@ -1,43 +1,61 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { parseIssue } from "@/lib/link";
 import type { Summary } from "@/lib/run";
 
-const LINK = /^(?:https?:\/\/)?(?:www\.)?github\.com\/([\w.-]+\/[\w.-]+)\/issues\/(\d+)/;
-
 type Run = Pick<Summary, "id" | "repo" | "number">;
+const KEY = "goldseam-owner";
 
-export default function IssueForm({ runs, live, examples }: { runs: Run[]; live: boolean; examples: Run[] }) {
+export default function IssueForm({ runs, examples }: { runs: Run[]; examples: Run[] }) {
   const [url, setUrl] = useState("");
-  const [note, setNote] = useState<{ text: string; command?: string } | null>(null);
+  const [note, setNote] = useState("");
+  const [closed, setClosed] = useState(false);
+  const [busy, setBusy] = useState(false);
   const router = useRouter();
-  function submit(e: React.FormEvent) {
+  useEffect(() => {
+    // The private link carries its key after the #, which browsers never send to a server.
+    const key = location.hash.match(/^#key=([\w-]+)$/)?.[1];
+    if (!key) return;
+    try { localStorage.setItem(KEY, key); } catch { /* private browsing */ }
+    history.replaceState(null, "", location.pathname);
+  }, []);
+
+  async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const m = url.trim().match(LINK);
-    if (!m) return setNote({ text: "That is not an issue link. It should look like github.com/owner/repo/issues/123." });
-    const known = runs.find((r) => r.repo.toLowerCase() === m[1].toLowerCase() && r.number === Number(m[2]));
+    if (busy) return;
+    setClosed(false);
+    const issue = parseIssue(url);
+    if (!issue) return setNote("That is not an issue link. It should look like github.com/owner/repo/issues/123.");
+    const known = runs.find((r) => r.repo.toLowerCase() === issue.repo.toLowerCase() && r.number === issue.number);
     if (known) return router.push(`/runs/${known.id}`);
-    if (live) return router.push(`/live?issue=${encodeURIComponent(`https://github.com/${m[1]}/issues/${m[2]}`)}`);
-    setNote({
-      text: "This free site can only play back recorded runs, and that issue is not one of them. Goldseam can work on it from your own computer:",
-      command: `uv run goldseam --sandbox docker fix https://github.com/${m[1]}/issues/${m[2]}`,
-    });
+    setBusy(true); setNote("Looking at the issue.");
+    try {
+      let key = "";
+      try { key = localStorage.getItem(KEY) ?? ""; } catch { /* private browsing */ }
+      const res = await fetch("/api/runs", { method: "POST", headers: { "content-type": "application/json", ...(key && { "x-owner-key": key }) }, body: JSON.stringify({ url }) });
+      const got = await res.json();
+      if (got.id) return router.push(`/live/${got.id}`);
+      setNote(got.error); setClosed(Boolean(got.closed));
+    } catch { setNote("The site could not be reached. Check your connection and try again."); }
+    setBusy(false);
   }
   return (
     <form className="ask" onSubmit={submit} noValidate>
       <label htmlFor="issue">Try it on a bug</label>
       <div className="ask-row">
-        <input id="issue" type="url" inputMode="url" autoComplete="off" spellCheck={false} value={url} aria-describedby="issue-note"
-          placeholder="Paste a GitHub issue link" onChange={(e) => { setUrl(e.target.value); setNote(null); }} />
-        <button type="submit">{live ? "Fix this bug" : "Try this bug"}</button>
+        <input id="issue" type="url" inputMode="url" autoComplete="off" spellCheck={false} value={url} aria-describedby="issue-note issue-help"
+          placeholder="Paste a GitHub issue link" onChange={(e) => { setUrl(e.target.value); setNote(""); }} />
+        <button type="submit" aria-disabled={busy}>{busy ? "Starting" : "Fix this bug"}</button>
       </div>
-      <p className="eg">
-        Or see a real one: {examples.map((r, i) => <span key={r.id}>{i > 0 && ", "}<Link href={`/runs/${r.id}`}>{r.repo.split("/")[1]} #{r.number}</Link></span>)}
-      </p>
       <div id="issue-note" role="status" className="ask-note">
-        {note && <><p>{note.text}</p>{note.command && <><code>{note.command}</code><a href="https://github.com/sheershh/goldseam#readme">How to set it up</a></>}</>}
+        {note && <p>{note}{closed && <> Meanwhile, you can <a href="#runs">watch a recorded one</a>.</>}</p>}
       </div>
+      <p className="eg" id="issue-help">
+        Small Python projects work best. It takes minutes, and not every bug gets fixed.
+        {" "}See a finished one: {examples.map((r, i) => <span key={r.id}>{i > 0 && ", "}<Link href={`/runs/${r.id}`}>{r.repo.split("/")[1]} #{r.number}</Link></span>)}
+      </p>
     </form>
   );
 }

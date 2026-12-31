@@ -29,7 +29,7 @@ export default async function Home() {
       <section className="hero" data-scene="hero">
         <h1>Bug fixes that come with proof</h1>
         <p className="lead">Give it a GitHub issue. It writes a test that shows the bug, repairs the code, and lets plain checks decide whether the repair holds.</p>
-        <IssueForm runs={index.runs.map(({ id, repo, number }) => ({ id, repo, number }))} live={Boolean(process.env.GOLDSEAM_API)}
+        <IssueForm runs={index.runs.map(({ id, repo, number }) => ({ id, repo, number }))}
           examples={index.runs.filter((r) => conclusion(r).mended).slice(0, 3).map(({ id, repo, number }) => ({ id, repo, number }))} />
         <Strike />
       </section>
