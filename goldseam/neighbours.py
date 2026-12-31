@@ -20,8 +20,8 @@ from .sandbox import write_file
 from .workspace import Workspace, is_test_path
 
 PROBE = Path(__file__).with_name("probe.py")
-RECORD_SECONDS = 120
-REPLAY_SECONDS = 40
+RECORD_SECONDS = 60
+REPLAY_SECONDS = 30
 HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+\d+(?:,\d+)? @@")
 
 
@@ -101,15 +101,26 @@ class Neighbours:
 
         The original code runs again at the end, so a call that depends on the clock or on chance is left out.
         """
-        seen = []
+        seen, steady = [], []
         for patch in patches:
             self.work.reset()
             self.work.apply(patch)
-            seen.append(self.observe())
+            after = self.observe()
+            # A difference has to show twice.
+            again = self.observe() if any(map(differs, self.before, after)) else after
+            seen.append(after)
+            steady.append(again)
         self.work.reset()
-        rows = list(zip(self.before, self.observe(), *seen, strict=False))
-        good = [r for r in rows if not differs(r[0], r[1]) and all(x[1] != "slow" for x in r)]
-        return [r[0] for r in good], [[r[n + 2] for r in good] for n in range(len(patches))]
+        last = self.observe()
+        size = min(map(len, [self.before, last, *seen, *steady]))
+        good = [
+            i
+            for i in range(size)
+            if not differs(self.before[i], last[i])
+            and not any(differs(a[i], b[i]) for a, b in zip(seen, steady, strict=True))
+            and all(rows[i][1] not in ("slow", "lost") for rows in [self.before, *seen])
+        ]
+        return [self.before[i] for i in good], [[rows[i] for i in good] for rows in seen]
 
     def compare(self, patch: str) -> Comparison:
         before, (after,) = self.watch([patch])

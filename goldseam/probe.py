@@ -393,6 +393,8 @@ def record(repo, changed, out, args):
         watch = Recorder(repo, json.load(file))
     sys.path.insert(0, os.getcwd())
     sys.argv = ["pytest", *args]
+    # A suite that runs out of time still leaves the calls seen so far.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     watch.start()
     try:
         pytest.main(args)
@@ -412,24 +414,53 @@ def record(repo, changed, out, args):
 
 
 def replay(calls, out):
+    """Makes the calls in order. An interrupted call can leave the library in a broken state, so a new process follows it."""
     with open(calls, "rb") as file:
         blobs = vary(pickle.load(file))
-    results, began = [], time.monotonic()
+    began, at = time.monotonic(), 0
     os.chdir(tempfile.mkdtemp())
-    sys.stdout, real = io.StringIO(), sys.stdout
+    lines = out + ".part"
+    open(lines, "w").close()
+    while at < len(blobs) and time.monotonic() - began < REPLAY_SECONDS:
+        child = os.fork()
+        if not child:
+            _replay_from(blobs, at, lines, began)
+        os.waitpid(child, 0)
+        with open(lines, encoding="utf-8") as file:
+            done = sum(1 for _ in file)
+        if done == at:  # it died without a word, for example from a crash in C code
+            _write(lines, ["?", "lost", "", [], "?"])
+            done += 1
+        at = done
+    with open(lines, encoding="utf-8") as file, open(out, "w", encoding="utf-8") as whole:
+        json.dump([json.loads(line) for line in file], whole)
+    print(f"made {at} calls")
+
+
+def _write(path, row):
+    with open(path, "a", encoding="utf-8") as file:
+        file.write(json.dumps(row) + "\n")
+
+
+def _replay_from(blobs, at, lines, began):
     warnings.simplefilter("ignore")
-    for blob in blobs:
-        if time.monotonic() - began > REPLAY_SECONDS:
-            break
-        random.seed(1)
-        try:
-            results.append(attempt(blob))
-        except TooSlow:  # it went off just as the call ended
-            results.append(["?", "slow", "", [], "?"])
-    sys.stdout = real
-    with open(out, "w", encoding="utf-8") as file:
-        json.dump(results, file)
-    print(f"made {len(results)} calls")
+    sys.stdout = io.StringIO()
+    try:
+        with open(lines, "a", encoding="utf-8") as file:
+            for blob in blobs[at:]:
+                if time.monotonic() - began > REPLAY_SECONDS:
+                    break
+                random.seed(1)
+                try:
+                    row = attempt(blob)
+                except TooSlow:  # it went off just as the call ended
+                    row = ["?", "slow", "", [], "?"]
+                file.write(json.dumps(row) + "\n")
+                file.flush()
+                if row[1] in ("slow", "lost"):
+                    break
+    finally:
+        os._exit(0)
 
 
 if __name__ == "__main__":
