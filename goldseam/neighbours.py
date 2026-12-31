@@ -3,6 +3,9 @@
 The project's tests only cover what somebody thought to test. This makes the calls they make,
 and hundreds of close variations, against the code before and after the fix, and lists every
 call that used to work and now gives something else. No model takes part.
+
+Two fixes that were written separately can also be held against each other. Where one changes
+a call that worked and the other does not, at least one of them has gone wrong.
 """
 
 from __future__ import annotations
@@ -58,11 +61,11 @@ def changed_lines(patch: str) -> dict[str, list[int]]:
 class Neighbours:
     """Records calls on the original code once, then makes them against any version of it."""
 
-    def __init__(self, work: Workspace, patch: str, tests: list[str]) -> None:
+    def __init__(self, work: Workspace, patches: list[str], tests: list[str]) -> None:
         self.work, self.dir = work, f"{workspace.AUX}/probe"
         work.box.sh(f"rm -rf {self.dir} && mkdir -p {self.dir}")
         write_file(work.box, f"{self.dir}/probe.py", PROBE.read_text())
-        write_file(work.box, f"{self.dir}/changed.json", json.dumps(changed_lines(patch)))
+        write_file(work.box, f"{self.dir}/changed.json", json.dumps(merged(patches)))
         work.reset()
         self._record(workspace.REPO, "-q -p no:cacheprovider --continue-on-collection-errors")
         for n, test in enumerate(tests):
@@ -91,21 +94,48 @@ class Neighbours:
         except ValueError:
             return []
 
+    def watch(self, patches: list[str]) -> tuple[list[list], list[list[list]]]:
+        """What every call that can be relied on did before, and what it does with each patch.
+
+        The original code runs again at the end, so a call that depends on the clock or on chance is left out.
+        """
+        seen = []
+        for patch in patches:
+            self.work.reset()
+            self.work.apply(patch)
+            seen.append(self.observe())
+        self.work.reset()
+        rows = list(zip(self.before, self.observe(), *seen, strict=False))
+        good = [r for r in rows if not differs(r[0], r[1]) and all(x[1] != "slow" for x in r)]
+        return [r[0] for r in good], [[r[n + 2] for r in good] for n in range(len(patches))]
+
     def compare(self, patch: str) -> Comparison:
-        """The original code runs again afterwards, so a call that depends on the clock or on chance is left out."""
-        self.work.reset()
-        self.work.apply(patch)
-        after = self.observe()
-        self.work.reset()
-        again = self.observe()
-        rows = [
-            (a, b)
-            for a, b, c in zip(self.before, after, again, strict=False)
-            if a[1] == "value" and not differs(a, c) and b[1] != "slow"
-        ]
-        if not rows:
+        before, (after,) = self.watch([patch])
+        worked = [(a, b) for a, b in zip(before, after, strict=True) if a[1] == "value"]
+        if not worked:
             return Comparison(note="No call to the changed code could be repeated.")
-        return Comparison(len(rows), [Change(a[0], _say(a), _say(b), a[4]) for a, b in rows if differs(a, b)])
+        return Comparison(len(worked), [_change(a, b) for a, b in worked if differs(a, b)])
+
+
+def disagreements(before: list, one: list, two: list) -> dict[str, list[int]]:
+    """Calls that worked before and that two fixes treat differently, by which of the two changed them."""
+    found: dict[str, list[int]] = {"one": [], "two": [], "both": []}
+    for i, (old, a, b) in enumerate(zip(before, one, two, strict=True)):
+        if old[1] == "value" and differs(a, b):
+            found["two" if not differs(old, a) else "one" if not differs(old, b) else "both"].append(i)
+    return found
+
+
+def merged(patches: list[str]) -> dict[str, list[int]]:
+    lines: dict[str, set[int]] = {}
+    for patch in patches:
+        for path, numbers in changed_lines(patch).items():
+            lines.setdefault(path, set()).update(numbers)
+    return {path: sorted(numbers) for path, numbers in lines.items()}
+
+
+def _change(a: list, b: list) -> Change:
+    return Change(a[0], say(a), say(b), a[4])
 
 
 def differs(a: list, b: list) -> bool:
@@ -121,7 +151,7 @@ def examples(changes: list[Change], most: int = 6) -> list[Change]:
     return [k[turn] for turn in range(most) for k in ranked if turn < len(k)][:most]
 
 
-def _say(seen: list) -> str:
+def say(seen: list) -> str:
     kind, text, changed = seen[1:4]
     if kind != "value":
         return f"raises {text}"
