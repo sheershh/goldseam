@@ -1,17 +1,23 @@
 import type { RunEvent, Verdict } from "./run";
 
 export type Outcome = { verdict: Verdict; reason: string; patch: string; test: string; summary: string; winner: number; baseline_passed: number;
-  /** Calls that worked before the repair and were made again with it. Older runs did not have this check. */
-  tried?: number; changed?: number; changes?: Change[];
-};
+} & Beside;
+/** Calls that worked before the repair and were made again with it. Older runs did not have this check. */
+export type Beside = { tried?: number | null; changed?: number; changes?: Change[] };
+/** What was found about a fix that somebody else wrote. */
+export type Check = {
+  verdict: "holds" | "fails" | "unclear"; reason: string; broke: string[]; review: string[]; notes: string[]; detail: string; baseline_passed: number;
+  exams: { n: number; code: string; ok: boolean; after: string }[];
+} & Beside;
 export type Change = { call: string; before: string; after: string };
 export type LiveRun = {
-  issue: { repo: string; number: number; title: string; body: string; url: string; base: string };
+  issue: { repo: string; number: number; title: string; body: string; url: string; base: string; pull?: { number: number; title: string; url: string; head: string } };
   status: "running" | "done" | "failed"; problem: string | null; seconds: number;
-  result: { outcome: Outcome } | null; events: RunEvent[]; more: boolean;
+  result: { outcome?: Outcome; check?: Check } | null; events: RunEvent[]; more: boolean;
 };
 
 export const PHASES = ["Read the code", "Prove the bug", "Fix it", "Check the fix"] as const;
+export const CHECK_PHASES = ["Read the code", "Write tests for the bug", "Try the fix", "Look for side effects"] as const;
 
 /** Which of the four plain steps a run has reached. Later attempts start again from the second one. */
 export function phaseOf(events: RunEvent[]): number {
@@ -23,6 +29,17 @@ export function phaseOf(events: RunEvent[]): number {
     if (e.kind === "gate" && e.gate === "repair" && !e.ok) phase = 2;
   }
   return phase;
+}
+
+export function checkPhaseOf(events: RunEvent[]): number {
+  return events.reduce((phase, e) => e.kind === "attempt" ? 1 : e.kind === "fix" ? 2 : e.kind === "stage" && e.stage === "beside" ? 3 : phase, 0);
+}
+
+/** The result of a check in one line. "Looks right" is as far as it goes, because this check misses convincing wrong fixes. */
+export function checked(c: Check): { title: string; text: string } {
+  if (c.verdict === "holds") return { title: "It looks right", text: "Tests written from the issue alone, without seeing this fix, fail on the old code and pass with it. Nothing in the project's own tests broke." };
+  if (c.verdict === "fails") return { title: "It breaks existing tests", text: "Some of the project's own tests passed before this fix and fail with it." };
+  return { title: "We can't tell", text: "" };
 }
 
 /** The answer in one line. Never surer than the checks were. */
@@ -45,8 +62,8 @@ export function proof(o: Outcome, events: RunEvent[]): string[] {
 }
 
 /** What the repair does to nearby calls that used to work, or null for runs made before this was checked. */
-export function beside(o: Outcome): string | null {
-  if (!o.patch || o.tried === undefined) return null;
+export function beside(o: Beside): string | null {
+  if (o.tried === undefined || o.tried === null) return null;
   if (!o.tried) return "Calls to the changed code could not be repeated here, so side effects were not checked.";
   const made = o.tried.toLocaleString("en"), changed = o.changed ?? 0;
   if (!changed) return `We made ${made} calls that worked before the change, most of them small variations on the project's own tests. All of them still give the same answer.`;

@@ -6,7 +6,7 @@ import { setEtch, setPose } from "@/lib/stage";
 import { Code, Diff } from "./Code";
 import Prose from "./Prose";
 
-const SHOWN = new Set(["issue", "files", "sealed", "baseline", "tool", "gate", "edit", "attempt", "cross", "alike", "verdict"]);
+const SHOWN = new Set(["issue", "files", "sealed", "baseline", "tool", "gate", "edit", "attempt", "cross", "alike", "exam", "suite", "beside", "verdict"]);
 
 function headline(e: RunEvent, run: Pick<Run, "verdict" | "judge">): string {
   const a = e.args ?? {};
@@ -20,6 +20,9 @@ function headline(e: RunEvent, run: Pick<Run, "verdict" | "judge">): string {
     case "attempt": return `Attempt ${e.n} starts`;
     case "cross": return `Repair ${e.patch} ${e.ok ? "passes" : "fails"} the test from attempt ${e.test}`;
     case "alike": return !e.tried ? "Nearby calls could not be compared" : e.ok ? "Both repairs behave the same" : "The two repairs behave differently";
+    case "exam": return `The fix ${e.ok ? "passes" : "fails"} test ${e.test}`;
+    case "suite": return e.broke?.length ? `The fix breaks ${e.broke.length} of the project's tests` : "The project's tests still pass";
+    case "beside": return e.tried ? `Makes ${e.tried.toLocaleString("en")} nearby calls: ${e.changed} change` : "Nearby calls could not be compared";
     case "verdict": return conclusion({ ...run, verdict: e.verdict! }).label;
     case "tool":
       if (e.tool === "search") return `Searches for ${short(a.query)}`;
@@ -46,6 +49,9 @@ function Detail({ e, result, body }: { e: RunEvent; result?: RunEvent; body: str
     ? <p>{e.tried ? `Both were tried on ${e.tried.toLocaleString("en")} calls that worked before, most of them small variations on the project's tests.` : "The changed code is not called in a way that can be repeated, so this check was skipped."}</p>
     : <><p>The two repairs do not treat these calls the same, so at least one of them is wrong. A repair that changes a working call which the other leaves alone loses its say.</p>
       <Code text={(e.examples ?? []).map((x) => `${x.call}\n  before    ${x.before}\n  repair ${e.one}  ${x.one}\n  repair ${e.two}  ${x.two}`).join("\n\n")} max={40} /></>;
+  if (e.kind === "exam") return <><p>This test was written from the issue alone. Its author never saw the fix.</p>{e.detail && <Code text={e.detail} max={30} />}</>;
+  if (e.kind === "suite") return e.broke?.length ? <Code text={e.broke.join("\n")} /> : <p>{e.kept?.toLocaleString("en")} tests passed before the fix and pass with it.</p>;
+  if (e.kind === "beside") return <p>These are calls that worked before the fix, most of them small variations on the project&apos;s own tests.</p>;
   if (e.kind === "edit") return <Diff text={e.diff ?? ""} />;
   if (e.kind === "gate") return <><p>{e.reason}</p>{e.detail && !(e.ok && e.gate === "repair") && <Code text={e.detail} max={30} />}</>;
   if (e.kind === "verdict") return <><p>{e.reason}</p>{e.summary && <Prose text={e.summary} />}</>;

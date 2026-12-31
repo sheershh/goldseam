@@ -69,6 +69,7 @@ def inspect(
     limits: Limits | None = None,
     on_event: Callable[[dict], None] = lambda _: None,
     tries: int = 3,
+    second: LLM | None = None,
 ) -> dict:
     """Checks fixes written elsewhere. The tests are written once and used for all of them."""
     events: list[dict] = []
@@ -80,7 +81,7 @@ def inspect(
     emit({"t": 0, "kind": "issue", **issue.as_dict()})
     box = open_sandbox(sandbox, lifetime((limits or Limits()).seconds, tries))
     try:
-        found = checking.check(issue, patches, Workspace(box, issue.repo, issue.base), llm, emit, limits, tries)
+        found = checking.check(issue, patches, Workspace(box, issue.repo, issue.base), llm, emit, limits, tries, second)
     finally:
         box.close()
     return {

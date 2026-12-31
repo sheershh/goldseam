@@ -11,12 +11,13 @@ import posixpath
 import re
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 
 from .agent import Agent, Attempt, Limits
 from .github import Issue
 from .jury import prepare
 from .llm import LLM, LLMError
+from .neighbours import Neighbours, examples
 from .workspace import Workspace, is_test_path
 
 NEEDED = 2  # separate tests that have to agree
@@ -46,6 +47,9 @@ class Report:
     review: list[str] = field(default_factory=list)  # failures in tests the fix itself changed
     notes: list[str] = field(default_factory=list)
     detail: str = ""
+    tried: int | None = None  # nearby calls made before and after the fix; None when that was not done
+    changed: int = 0
+    changes: list[dict] = field(default_factory=list)
 
 
 def split(patch: str) -> tuple[str, list[str], list[str]]:
@@ -70,13 +74,14 @@ def write_exams(
     files: list,
     numbers: range,
     needed: int,
+    second: LLM | None = None,
 ) -> list[Attempt]:
     """Tests that fail on the original code, each from an attempt that knows nothing of the others."""
     done: list[Attempt] = []
     for n in numbers:
         work.reset()
         emit("attempt", n=n)
-        exam = Agent(issue, work, llm, emit, limits, files, goal="test").run()
+        exam = Agent(issue, work, llm if n % 2 or not second else second, emit, limits, files, goal="test").run()
         exam.n = n
         done.append(exam)
         emit("attempt_end", n=n, verdict=exam.verdict, reason=exam.reason)
@@ -152,6 +157,18 @@ def _decide(exams: list[Exam], broke: list[str], kept: int) -> tuple[str, str]:
     return "unclear", "The separate tests disagree about whether the bug is gone."
 
 
+def _beside(work: Workspace, source: str, exams: list[Attempt], report: Report, emit: Callable) -> None:
+    """Lists what else the fix changes. It informs the reader and never alters the verdict."""
+    emit("stage", stage="beside")
+    try:
+        found = Neighbours(work, [source], [e.test for e in exams]).compare(source)
+    except RuntimeError:
+        return
+    report.tried, report.changed = found.tried, len(found.changes)
+    report.changes = [asdict(c) for c in examples(found.changes)]
+    emit("beside", tried=report.tried, changed=report.changed)
+
+
 def _short(name: str) -> str:
     return name.rpartition("::")[2]
 
@@ -180,6 +197,7 @@ def check(
     on_event: Callable[[dict], None],
     limits: Limits | None = None,
     tries: int = 3,
+    second: LLM | None = None,
 ) -> dict:
     """Writes the tests once, then marks every fix with them."""
     started = time.monotonic()
@@ -191,7 +209,7 @@ def check(
     reports: dict[str, Report] = {}
     try:
         files = prepare(work, emit)
-        exams = write_exams(issue, work, llm, emit, limits, files, range(1, tries + 1), NEEDED)
+        exams = write_exams(issue, work, llm, emit, limits, files, range(1, tries + 1), NEEDED, second)
         errors = [e.reason for e in exams if e.verdict == "error"]
         for name, patch in patches.items():
             emit("fix", name=name)
@@ -203,7 +221,7 @@ def check(
         if torn:
             # Two tests disagree, so a third one decides. Its author is not told why it is needed.
             n = len(exams) + 1
-            exams += write_exams(issue, work, llm, emit, limits, files, range(n, n + 1), 1)
+            exams += write_exams(issue, work, llm, emit, limits, files, range(n, n + 1), 1, second)
             for name in torn if len(proven(exams)) > NEEDED else []:
                 emit("fix", name=name)
                 reports[name] = grade(work, patches[name], exams, emit)
@@ -211,6 +229,8 @@ def check(
         for name in patches.keys() - reports.keys():
             reports[name] = Report("error", str(exc)[:400])
     for name, report in reports.items():
+        if report.verdict != "error":
+            _beside(work, split(patches[name])[0], proven(exams), report, emit)
         emit("report", name=name, verdict=report.verdict, reason=report.reason)
     return {
         "exams": exams,
