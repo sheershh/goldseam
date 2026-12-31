@@ -74,6 +74,7 @@ class Neighbours:
             path = f"{self.dir}/test_seed_{n}.py"
             write_file(work.box, path, test)
             self._record(self.dir, f"{path} -q -c /dev/null --rootdir={self.dir} -p no:cacheprovider")
+        work.box.sh(f"cd {self.dir} && {workspace.PY} probe.py prepare calls.pkl inputs.pkl", REPLAY_SECONDS)
         self.before = self.observe()
 
     def _record(self, folder: str, args: str) -> None:
@@ -88,7 +89,7 @@ class Neighbours:
         out = f"{self.dir}/seen.json"
         res = self.work.box.sh(
             f"rm -f {out}; cd {self.dir} && ulimit -v 3000000 2>/dev/null; {workspace.PY} {self.dir}/probe.py replay "
-            f"{self.dir}/calls.pkl {out} >/dev/null 2>{self.dir}/err; cat {out}",
+            f"{self.dir}/inputs.pkl {out} >/dev/null 2>{self.dir}/err; cat {out}",
             REPLAY_SECONDS,
         )
         try:

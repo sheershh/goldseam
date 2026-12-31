@@ -1,7 +1,6 @@
 """Runs inside the sandbox: watches how the changed code is called, then calls it again.
 
-`record` runs the tests and keeps the arguments of calls that reach a changed function, plus
-small variations of them. `replay` makes those calls against whatever code is checked out and
+`record` runs the tests and keeps the arguments of calls that reach a changed function. `prepare` adds the variations, and `replay` makes the calls against whatever code is checked out and
 writes down what happened. This file is copied into the sandbox, so it uses only the standard library.
 """
 
@@ -27,6 +26,7 @@ WATCHED = 1500  # calls looked at for each changed function
 INPUTS = 2000
 WATCH_SECONDS = 20  # spent saving arguments, so watching cannot hold up a slow test suite
 CALL_SECONDS = 1.0
+VARY_SECONDS = 10
 REPLAY_SECONDS = 15
 LITERAL = (bool, int, float, str, bytes, list, tuple, dict, set, frozenset)
 FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
@@ -215,7 +215,7 @@ def nearby(value, rng, depth=0):
 
 def vary(calls):
     """The recorded calls, then variations: one or two arguments nudged, or taken from another recorded call."""
-    rng = random.Random(7)
+    rng, began = random.Random(7), time.monotonic()
     inputs, seen = [], set()
 
     def put(blob):
@@ -237,7 +237,7 @@ def vary(calls):
     keys = list(seeds)
     grown = {key: [] for key in keys}
     for turn in range(INPUTS * 6):
-        if len(inputs) >= INPUTS or not keys:
+        if len(inputs) >= INPUTS or not keys or time.monotonic() - began > VARY_SECONDS:
             break
         key = keys[turn % len(keys)]
         # Building on earlier variations reaches combinations that a single nudge cannot.
@@ -413,10 +413,18 @@ def record(repo, changed, out, args):
         )
 
 
+def prepare(calls, out):
+    """Done once, so that every version of the code is given exactly the same calls."""
+    with open(calls, "rb") as file:
+        inputs = vary(pickle.load(file))
+    with open(out, "wb") as file:
+        pickle.dump(inputs, file)
+
+
 def replay(calls, out):
     """Makes the calls in order. An interrupted call can leave the library in a broken state, so a new process follows it."""
     with open(calls, "rb") as file:
-        blobs = vary(pickle.load(file))
+        blobs = pickle.load(file)
     began, at = time.monotonic(), 0
     os.chdir(tempfile.mkdtemp())
     lines = out + ".part"
@@ -466,5 +474,7 @@ def _replay_from(blobs, at, lines, began):
 if __name__ == "__main__":
     if sys.argv[1] == "record":
         record(*sys.argv[2:5], sys.argv[5:])
+    elif sys.argv[1] == "prepare":
+        prepare(*sys.argv[2:4])
     else:
         replay(*sys.argv[2:4])
