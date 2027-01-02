@@ -1,0 +1,85 @@
+{
+ "made": "2027-01-02T10:27:15+00:00",
+ "bugs": [
+  {
+   "repo": "martinblech/xmltodict",
+   "number": 485,
+   "title": "unparse() silently drops an attribute when two keys collapse to the same attribute name",
+   "url": "https://github.com/martinblech/xmltodict/issues/485",
+   "why": "It comes with a 4-line example that shows it going wrong.",
+   "created": "2027-01-02T09:57:16Z"
+  },
+  {
+   "repo": "un33k/python-slugify",
+   "number": 239,
+   "title": "Numeric references decode digits from other scripts, and long leading zeros stop decimal decoding",
+   "url": "https://github.com/un33k/python-slugify/issues/239",
+   "why": "It comes with an 11-line example that shows it going wrong.",
+   "created": "2027-01-02T04:23:06Z"
+  },
+  {
+   "repo": "python-jsonschema/jsonschema",
+   "number": 1625,
+   "title": "Draft 2019-09: items matching contains are wrongly treated as evaluated by unevaluatedItems",
+   "url": "https://github.com/python-jsonschema/jsonschema/issues/1625",
+   "why": "It comes with a 9-line example that shows it going wrong.",
+   "created": "2026-12-29T02:06:46Z"
+  },
+  {
+   "repo": "python-jsonschema/jsonschema",
+   "number": 1623,
+   "title": "`find_additional_properties` concatenates `patternProperties` with `|`, breaking backreferences and inline flags across patterns",
+   "url": "https://github.com/python-jsonschema/jsonschema/issues/1623",
+   "why": "It comes with a 19-line example that shows it going wrong.",
+   "created": "2026-12-27T12:59:37Z"
+  },
+  {
+   "repo": "pallets/jinja",
+   "number": 2288,
+   "title": "Jinja's Babel extractor strips translator comment tags",
+   "url": "https://github.com/pallets/jinja/issues/2288",
+   "why": "It comes with a 16-line example that shows it going wrong.",
+   "created": "2026-12-06T19:40:59Z"
+  },
+  {
+   "repo": "pyinvoke/invoke",
+   "number": 1069,
+   "title": "Credentials input not working with contex.run from within a Devcontainer",
+   "url": "https://github.com/pyinvoke/invoke/issues/1069",
+   "why": "It comes with an 18-line example that shows it going wrong.",
+   "created": "2026-05-18T13:45:42Z"
+  },
+  {
+   "repo": "konradhalas/dacite",
+   "number": 288,
+   "title": "AttributeError: Could not find reference when using Literal with strings in version 1.9.2",
+   "url": "https://github.com/konradhalas/dacite/issues/288",
+   "why": "Labelled as a bug, and it comes with an 11-line example that shows it going wrong.",
+   "created": "2025-11-23T12:55:41Z"
+  },
+  {
+   "repo": "andialbrecht/sqlparse",
+   "number": 805,
+   "title": "sqlparse seem like can't format DDL sql",
+   "url": "https://github.com/andialbrecht/sqlparse/issues/805",
+   "why": "It comes with a 14-line example that shows it going wrong.",
+   "created": "2025-04-22T02:38:34Z"
+  },
+  {
+   "repo": "pallets/jinja",
+   "number": 2065,
+   "title": "Exception Handling when using jinja2.DictLoader",
+   "url": "https://github.com/pallets/jinja/issues/2065",
+   "why": "It comes with an 11-line example that shows it going wrong.",
+   "created": "2024-12-21T08:38:23Z"
+  },
+  {
+   "repo": "lidatong/dataclasses-json",
+   "number": 548,
+   "title": "[BUG] `.from_dict` fails with `from __future__ import annotations` and dataclass definition within the same function",
+   "url": "https://github.com/lidatong/dataclasses-json/issues/548",
+   "why": "Labelled as a bug, and it comes with a 14-line example that shows it going wrong.",
+   "created": "2024-09-30T06:30:46Z"
+  }
+ ]
+}
